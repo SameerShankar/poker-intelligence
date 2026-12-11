@@ -1,0 +1,54 @@
+# Private data (never commit real workbook/data exports)
+data/**
+!data/**/
+!data/README.md
+!data/**/.gitkeep
+!data/**/*.example.*
+*.xlsx
+*.xls
+*.xlsm
+*.xlsb
+*.csv
+*.tsv
+*.parquet
+*.feather
+*.jsonl
+*.sqlite
+*.sqlite3
+*.db
+*.duckdb
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*service-account*.json
+
+# Generated data and model artifacts
+models/
+mlruns/
+artifacts/
+
+# Operating system and editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
