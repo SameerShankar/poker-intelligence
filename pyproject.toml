@@ -9,6 +9,7 @@ authors = [
     { name = "Sameer Shankar", email = "98920183+SameerShankar@users.noreply.github.com" }
 ]
 dependencies = [
+    "duckdb>=2.0.1",
     "openpyxl>=3.1.5",
     "pydantic>=2.14.4",
 ]
