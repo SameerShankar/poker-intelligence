@@ -115,7 +115,22 @@ def _normalize_record(
 def _rows_from_records(
     records: list[CashGamePlayerResult],
 ) -> list[tuple[str, object, Decimal, str]]:
-    return [_normalize_record(record, index=index) for index, record in enumerate(records)]
+    rows: list[tuple[str, object, Decimal, str]] = []
+    first_index_by_pair: dict[tuple[str, object], int] = {}
+    for index, record in enumerate(records):
+        row = _normalize_record(record, index=index)
+        pair = (row[0], row[1])
+        first_index = first_index_by_pair.get(pair)
+        if first_index is not None:
+            # Do not include player identifiers or monetary values: they may be
+            # private. Record positions are sufficient for diagnosis.
+            raise ParquetStorageError(
+                f"record {index}: duplicate (player, session_date) pair; "
+                f"first occurrence at record {first_index}"
+            )
+        first_index_by_pair[pair] = index
+        rows.append(row)
+    return rows
 
 
 def write_cash_game_results_parquet(

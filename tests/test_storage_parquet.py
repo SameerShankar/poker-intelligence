@@ -425,3 +425,39 @@ def test_read_validation_error_suppresses_cause_and_private_values(
     assert "value_error" in message
     assert private_value not in message
     assert exc_info.value.__cause__ is None
+
+
+def test_duplicate_player_session_pair_is_rejected_before_temp_file_creation(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "cash_game_results.parquet"
+    duplicate = CashGamePlayerResult(
+        player="Player A",
+        session_date=date(2025, 6, 20),
+        net_result=Decimal("10.00"),
+    )
+    records = [duplicate, duplicate.model_copy(update={"net_result": Decimal("20.00")})]
+
+    with pytest.raises(ParquetStorageError, match="duplicate \\(player, session_date\\) pair"):
+        write_cash_game_results_parquet(records, path)
+
+    assert not path.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_duplicate_pair_error_does_not_echo_private_values(tmp_path: Path) -> None:
+    path = tmp_path / "cash_game_results.parquet"
+    private_player = "PRIVATE-PLAYER-NAME"
+    duplicate = CashGamePlayerResult(
+        player=private_player,
+        session_date=date(2025, 6, 20),
+        net_result=Decimal("1234.56"),
+    )
+
+    with pytest.raises(ParquetStorageError) as exc_info:
+        write_cash_game_results_parquet([duplicate, duplicate], path)
+
+    message = str(exc_info.value)
+    assert private_player not in message
+    assert "1234.56" not in message
+    assert exc_info.value.__cause__ is None

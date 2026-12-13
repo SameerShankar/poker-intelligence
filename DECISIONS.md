@@ -5,7 +5,7 @@ Each decision is supported by source code, tests, configuration, or existing
 documentation. Do not add speculative decisions or invent rationale. A new
 decision should be added only after it is implemented or explicitly approved.
 
-**Last reviewed:** 2026-12-12
+**Last reviewed:** 2026-12-13
 
 ## D-001 — One canonical application record: `CashGamePlayerResult`
 
@@ -65,11 +65,11 @@ strings. The normalizer validates headers with an exact pattern and
 **Decision:** Ingestion accepts a caller-provided local workbook that contains
 exactly one worksheet. The first column holds player identifiers; every remaining
 column header is an exact session date; each cell is that player's net result.
-A blank cell means non-participation and produces no record; a numeric zero
-produces a break-even record. Fully blank rows are ignored. Duplicate player
-identifiers are rejected worksheet-wide and are never silently merged,
-deduplicated, or overwritten. Player identifiers are preserved exactly as
-written.
+Each exact session date may appear at most once as a column header. A blank cell
+means non-participation and produces no record; a numeric zero produces a
+break-even record. Fully blank rows are ignored. Duplicate player identifiers are
+rejected worksheet-wide and are never silently merged, deduplicated, or
+overwritten. Player identifiers are preserved exactly as written.
 
 **Rationale / evidence:** `excel_reader.py`, `normalizer.py`, and
 `README.md` define and test this layout and its blank/zero/duplicate semantics.
@@ -170,22 +170,32 @@ of a replace fallback in `tests/test_storage_parquet.py`.
 
 **Decision:** The local DuckDB database stores ingestion-run metadata in the
 `ingestion_runs` table. It does not store the canonical cash-game facts.
-`initialize_catalog()` is idempotent and creates the table and a lookup index
-only; it does not read workbooks, write Parquet, or record runs.
+`initialize_catalog()` is idempotent; it creates or upgrades metadata structures
+only and does not read workbooks, write Parquet, record ingestion runs, or
+recover stale runs.
 
 Catalog details established in code:
 
-- `CATALOG_SCHEMA_VERSION = "1"`;
-- statuses are `started`, `succeeded`, `failed`;
-- counts are non-negative when present;
-- `completed_at_utc` cannot precede `started_at_utc`;
-- run IDs are UUID primary keys;
-- a lookup index covers pipeline name, source SHA-256, pipeline version, status,
-  and start time.
+- `CATALOG_SCHEMA_VERSION = 2` is the catalog migration version; run rows store
+  `CANONICAL_SCHEMA_VERSION` in their `schema_version` column.
+- Migration state is recorded in `catalog_schema_migrations`.
+- Statuses are `started`, `succeeded`, `failed`.
+- Counts are non-negative when present.
+- `completed_at_utc` cannot precede `started_at_utc`.
+- Run IDs are UUID primary keys.
+- Lookup indexes cover pipeline name, source SHA-256, pipeline version, status,
+  and start time, plus the full idempotency lookup used by reuse checks.
+- Lifecycle operations transition only runs in the `started` state.
+- Candidate retrieval is read-only; final verified latest-snapshot selection
+  belongs to orchestration.
+- Dataset paths stored in the catalog are relative to the configured data
+  directory.
 
-**Rationale / evidence:** `duckdb_catalog.py` and
-`tests/test_storage_duckdb_catalog.py`. The module docstring explicitly says the
-catalog is not a second source of truth for facts.
+**Rationale / evidence:** `duckdb_catalog.py`, `versioning.py`, and
+`tests/test_storage_duckdb_catalog.py`; migration and lifecycle behavior is
+covered by `tests/test_storage_catalog_migrations.py` and
+`tests/test_storage_catalog_lifecycle.py`. The module docstring explicitly says
+the catalog is not a second source of truth for facts.
 
 ## D-012 — Storage paths are local, Git-ignored, and run-specific
 
@@ -273,3 +283,135 @@ workbooks and storage artifacts are generated synthetically under pytest
 **Rationale / evidence:** `tests/test_excel_ingestion.py` builds workbooks in
 `tmp_path`, and storage tests create local temporary Parquet/DuckDB artifacts.
 README and handoff notes state the synthetic-test policy.
+
+## D-018 — Version identities are independent and idempotency uses exact source bytes
+
+**Status:** Accepted
+
+**Decision:** Four identities are kept separate:
+
+- `PIPELINE_NAME` identifies the ingestion contract;
+- `PIPELINE_VERSION` changes when ingestion behavior changes;
+- `CANONICAL_SCHEMA_VERSION` changes when the canonical model or persisted
+  Parquet representation changes;
+- `CATALOG_SCHEMA_VERSION` changes when the DuckDB metadata schema changes.
+
+Ingestion idempotency is the frozen tuple
+`(pipeline_name, pipeline_version, canonical_schema_version, source_sha256)`.
+Package metadata and the installed application version are not part of that
+identity. The source SHA-256 is calculated over the exact immutable bytes that
+are parsed; `read_worksheet()` reads the file once and delegates to
+`read_worksheet_bytes()`.
+
+**Rationale / evidence:** `versioning.py`, `hashing.py`, and
+`excel_reader.py`; tests in `tests/test_versioning.py`, `tests/test_hashing.py`,
+and the byte-parsing tests in `tests/test_excel_ingestion.py`.
+
+## D-019 — Catalog migrations are explicit, additive, and resumable
+
+**Status:** Accepted
+
+**Decision:** Catalog schema changes are applied by ordered, explicit migrations
+recorded in `catalog_schema_migrations`. Migrations use only idempotent additive
+statements (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`,
+`CREATE INDEX IF NOT EXISTS`). Existing catalogs are verified against their
+actual columns, exact primary-key definition, and CHECK constraints compared
+after normalization outside string literals (case, whitespace, and parentheses
+inside literals are preserved verbatim, so `'STARTED'` does not pass for
+`'started'`) before any recorded migration version is trusted. Migration history
+must be contiguous from version 1 and no newer than the supported catalog
+version. Index presence is not sufficient: the actual index columns are
+verified, and the idempotency index uses a versioned name so an older colliding
+name cannot mask a missing or incomplete definition. A migration version is
+recorded only after its step succeeds, and existing ingestion history is never
+dropped, recreated, or silently replaced.
+
+DuckDB 2.0.1 does not roll back DDL inside a transaction and cannot add CHECK or
+foreign-key constraints with `ALTER TABLE`. Migrations therefore do not claim
+transactional DDL rollback; new invariants are enforced by catalog CRUD
+validation and tests instead.
+
+**Rationale / evidence:** `duckdb_catalog.py` migration runner and
+`tests/test_storage_catalog_migrations.py`, including baseline- and
+index-definition verification, malformed-table-with-recorded-version,
+CHECK string-literal preservation, missing-index-at-version-2 rejection,
+non-contiguous-history, partial-migration resume, failure-preservation, and
+idempotency tests.
+
+## D-020 — Failed runs store only controlled error types
+
+**Status:** Accepted
+
+**Decision:** `ingestion_runs.error_type` accepts only the fixed classifications
+in `error_types.py`: `workbook_read_error`, `workbook_validation_error`,
+`normalization_error`, `snapshot_write_error`, `snapshot_validation_error`,
+`catalog_error`, `unexpected_error`, and `interrupted_run`. Raw exception
+messages, tracebacks, player identifiers, monetary values, and private file
+paths are never persisted. Only `started` runs may transition to `succeeded` or
+`failed`, and successful runs are never mutated.
+
+**Rationale / evidence:** `error_types.py` and the lifecycle validation in
+`duckdb_catalog.py`; tests in `tests/test_storage_catalog_lifecycle.py`.
+
+## D-021 — Snapshot verification adds uniqueness and independent counts
+
+**Status:** Accepted
+
+**Decision:** A persisted snapshot is trusted only after independent
+verification. Verification relies on the canonical Parquet reader for exact
+schema, column types, nulls, fixed currency, decimal limits, and canonical record
+validation, then additionally:
+
+- rejects duplicate `(player, session_date)` pairs;
+- calculates record count, distinct-player count, and distinct-session count
+  from the verified records.
+
+The Parquet writer also rejects duplicate `(player, session_date)` pairs before
+creating a temporary file. Reader-level uniqueness remains a verification
+concern rather than a reader concern.
+
+**Rationale / evidence:** `snapshot_verification.py` and the duplicate-pair
+handling in `parquet_store.py`; tests in
+`tests/test_storage_snapshot_verification.py` and
+`tests/test_storage_parquet.py`.
+
+## D-022 — Catalog dataset paths are relative and confined to the data directory
+
+**Status:** Accepted
+
+**Decision:** `ingestion_runs.dataset_path` stores a relative POSIX path such as
+`processed/cash_game/runs/run_id=<uuid>/cash_game_results.parquet`. Absolute
+paths, backslash paths, drive/stream separators, empty path components, and
+explicit `.`/`..` traversal components are rejected from the raw string before
+`PurePosixPath` can normalize them away. Before a snapshot is accessed, the path
+is resolved against the configured `data_dir` and must remain inside it; symlink
+escapes are rejected.
+
+**Rationale / evidence:** path validation and
+`resolve_catalog_dataset_path()` in `duckdb_catalog.py`; traversal and symlink
+escape tests in `tests/test_storage_catalog_lifecycle.py`.
+
+## D-023 — Stale-run recovery transition is deferred to Phase 3C
+
+**Status:** Accepted
+
+**Decision:** Phase 3B keeps read-only stale-`started` candidate retrieval
+(`find_stale_started_runs`) but does not expose a public recovery transition from
+`poker_intelligence.storage`. A low-level transition remains in
+`duckdb_catalog.py` for Phase 3C to reuse, but it is not part of the package's
+public API. It validates that the completion time does not precede the start of
+any affected run and converts DuckDB errors and expected filesystem failures
+(such as a missing catalog parent directory, contained inside the private
+operation only) to a generic, privacy-safe `CatalogError` with the original
+error suppressed.
+
+The public recovery API, its cutoff policy, and its interaction with the global
+ingestion lock belong to Phase 3C. Phase 3B does not implement locking, scheduling,
+or automatic recovery.
+
+**Rationale / evidence:** `storage/__init__.py` exports;
+`find_stale_started_runs` and the low-level transition in `duckdb_catalog.py`;
+recovery-boundary, completion-ordering, simulated
+BEGIN/SELECT/UPDATE/COMMIT/ROLLBACK failure-containment, missing-parent
+conversion, and non-export tests in
+`tests/test_storage_catalog_lifecycle.py`.

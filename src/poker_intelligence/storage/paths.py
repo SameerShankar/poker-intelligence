@@ -12,8 +12,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
 
+from poker_intelligence.versioning import PIPELINE_NAME
+
 DEFAULT_CURRENCY = "CAD"
-PIPELINE_NAME_CASH_GAME = "cash_game_excel"
+PIPELINE_NAME_CASH_GAME = PIPELINE_NAME
 
 
 @dataclass(frozen=True, slots=True)

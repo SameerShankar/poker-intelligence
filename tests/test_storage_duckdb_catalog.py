@@ -8,11 +8,12 @@ import duckdb
 import pytest
 
 from poker_intelligence.storage.duckdb_catalog import (
-    CATALOG_SCHEMA_VERSION,
     INGESTION_RUN_STATUSES,
     INGESTION_RUNS_TABLE,
     initialize_catalog,
 )
+
+_ROW_SCHEMA_VERSION = "1"
 
 
 def _column_map(connection: duckdb.DuckDBPyConnection, table: str) -> dict[str, tuple[str, bool]]:
@@ -71,7 +72,8 @@ def test_initialize_catalog_is_idempotent(tmp_path: Path) -> None:
         ).fetchall()
 
     assert count == (1,)
-    assert ("idx_ingestion_runs_lookup",) in indexes
+    assert ("idx_ingestion_runs_lookup_v2",) in indexes
+    assert ("idx_ingestion_runs_idempotency_v2",) in indexes
 
 
 def test_ingestion_runs_constraints_allow_minimal_started_row(tmp_path: Path) -> None:
@@ -92,7 +94,7 @@ def test_ingestion_runs_constraints_allow_minimal_started_row(tmp_path: Path) ->
                 run_id,
                 "cash_game_excel",
                 "1",
-                CATALOG_SCHEMA_VERSION,
+                _ROW_SCHEMA_VERSION,
                 "a" * 64,
                 started_at,
                 "started",
@@ -123,7 +125,7 @@ def test_ingestion_runs_reject_invalid_status(tmp_path: Path) -> None:
                 uuid4(),
                 "cash_game_excel",
                 "1",
-                CATALOG_SCHEMA_VERSION,
+                _ROW_SCHEMA_VERSION,
                 "b" * 64,
                 datetime.now(UTC),
                 "running",
@@ -150,7 +152,7 @@ def test_ingestion_runs_reject_negative_counts(tmp_path: Path, column: str) -> N
         uuid4(),
         "cash_game_excel",
         "1",
-        CATALOG_SCHEMA_VERSION,
+        _ROW_SCHEMA_VERSION,
         "c" * 64,
         datetime.now(UTC),
         "failed",
@@ -183,7 +185,7 @@ def test_ingestion_runs_reject_completed_before_started(tmp_path: Path) -> None:
                 uuid4(),
                 "cash_game_excel",
                 "1",
-                CATALOG_SCHEMA_VERSION,
+                _ROW_SCHEMA_VERSION,
                 "d" * 64,
                 started_at,
                 completed_at,

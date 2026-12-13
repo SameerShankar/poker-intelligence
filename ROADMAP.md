@@ -6,6 +6,8 @@ Platform. It is a planning document, not a statement of completed work.
 **Status legend**
 
 - **Complete** — implemented, tested, and recorded in Git history.
+- **Implemented locally** — implemented and tested in the working tree but not
+  yet committed; not yet Complete by this legend.
 - **Next** — the intended immediate phase; not implemented.
 - **Planned** — intended future work; scope is refined during phase planning.
 - **Longer-term** — direction for later, after the analytical and public
@@ -14,11 +16,11 @@ Platform. It is a planning document, not a statement of completed work.
 ## Phase plan provenance
 
 Phases 1, 2, and 3A are evidenced by committed Git history (see
-`PROJECT_STATUS.md`). Phase 3B is the next intended phase. The phase sequence
-through Phase 10 below is the project's working long-term plan; detailed scope
-for Phases 4–10 has not been committed to the repository and must be confirmed
-in a written plan before implementation. Nothing is complete unless it is marked
-**Complete**.
+`PROJECT_STATUS.md`). Phase 3B is implemented and tested locally but is not yet
+committed. Phase 3C is the next intended phase. The phase sequence through Phase
+10 below is the project's working long-term plan; detailed scope for Phases 4–10
+has not been committed to the repository and must be confirmed in a written plan
+before implementation. Nothing is complete unless it is marked **Complete**.
 
 ## Completed work
 
@@ -62,23 +64,79 @@ Commit `857a9cd` (`Add DuckDB and Parquet storage foundation`).
 rows from a pipeline, compute source fingerprints or run counts, select a current
 snapshot, or add analytics, machine learning, APIs, or dashboards.
 
+## Locally implemented work (uncommitted)
+
+### Phase 3B — Metadata, identity, and catalog integrity — Implemented locally
+
+**Status:** implemented and tested in the working tree; not yet committed.
+Phase 3B does not orchestrate ingestion end to end.
+
+Delivered:
+
+- Independent version identities for the pipeline name, pipeline behavior, the
+  canonical schema, and the catalog schema.
+- A frozen idempotency identity built from pipeline name, pipeline version,
+  canonical schema version, and the source SHA-256.
+- Exact-byte workbook parsing: `read_worksheet()` reads the file once and
+  delegates to `read_worksheet_bytes()`, so callers can hash and parse the same
+  immutable bytes.
+- Duplicate exact session-date headers rejected during normalization.
+- Duplicate `(player, session_date)` records rejected by the Parquet writer
+  before any temporary file is created.
+- Additive, versioned catalog migrations:
+  - existing Phase 3A catalogs are verified against columns, the exact primary
+    key, and CHECK constraints normalized outside string literals (literal
+    contents preserved verbatim) before a recorded migration
+    version is trusted;
+  - migration history must be contiguous and no newer than the supported
+    catalog version;
+  - index definitions are verified, and the idempotency index has a versioned
+    name so an older colliding name cannot mask a missing definition;
+  - migrations are idempotent and safe to resume after partial failure;
+  - existing ingestion history is never dropped or recreated;
+  - DuckDB 2.0.1 does not roll back DDL, so no migration relies on
+    transactional DDL rollback.
+- Catalog lifecycle operations: register `started`, transition to `succeeded`
+  or `failed`, controlled error types, reusable-candidate lookup, successful
+  candidate ordering, stale-`started` candidate lookup strictly before a
+  caller-supplied cutoff, and safe resolution of relative catalog dataset paths
+  inside the configured data directory. A low-level stale-run transition
+  remains in the catalog module for Phase 3C but is not exported from
+  `poker_intelligence.storage`; it converts DuckDB and expected filesystem
+  failures during recovery to a privacy-safe `CatalogError`.
+- Snapshot verification: exact schema, types, nulls, currency, canonical record
+  validation, unique `(player, session_date)` pairs, and independently
+  calculated record/player/session counts.
+- Synthetic tests for migrations, lifecycle, identity, hashing, byte parsing,
+  duplicate rejection, and snapshot verification.
+
+**Explicit boundary:** Phase 3B does not add an inter-process lock, public
+`ingest_workbook()`/`reprocess_workbook()` entry points, a public or automatic
+stale-run recovery API, verified latest-snapshot selection, analytics, machine
+learning, APIs, or dashboards.
+
 ## Upcoming work
 
-### Phase 3B — Ingestion-to-storage orchestration — Next
+### Phase 3C — Ingestion orchestration and run lifecycle — Next
 
 **Status: not implemented.** Intended focus, subject to an approved plan:
 
-- Orchestrate the existing ingestion pipeline and storage primitives.
-- Generate a run identifier and write one immutable Parquet snapshot per
-  successful ingestion.
-- Record `ingestion_runs` lifecycle metadata: `started`, then `succeeded` or
-  `failed`, with pipeline/schema versions, source SHA-256, timestamps, counts,
-  dataset path, and error type where applicable.
-- Ensure failed runs do not leave partial snapshots and are recorded accurately.
-- Add end-to-end tests using synthetic workbooks only.
-- Keep canonical facts in Parquet; keep DuckDB as a metadata catalog.
+- An inter-process ingestion lock with a bounded, configurable timeout.
+- Public `ingest_workbook()` and `reprocess_workbook()` entry points.
+- Idempotent reuse of an existing successful run only after the snapshot and
+  catalog counts are independently verified.
+- Registration of a new run, snapshot write, verification, and catalog
+  finalization in a defined order; success is never reported before
+  finalization.
+- Controlled failure marking for runs that were registered; failures before
+  registration return no run ID and create no catalog row.
+- A public, lock-protected, caller-supplied, timezone-aware stale-run recovery
+  API that never runs automatically during normal ingestion.
+- Verified latest-successful-snapshot selection for downstream analytics, with
+  orphan or invalid snapshots left untouched and never auto-deleted.
+- End-to-end tests using synthetic workbooks only.
 
-Explicitly out of scope for Phase 3B unless separately approved: analytics,
+Explicitly out of scope for Phase 3C unless separately approved: analytics,
 statistics, machine learning, dashboards, APIs, public datasets, and publication.
 
 ### Phase 4 — Analytical core — Planned
@@ -101,8 +159,6 @@ Intended focus:
 - Explicit statistical assumptions and limitations.
 - Reproducible analysis outputs based on sanitized or synthetic data.
 
-## Longer-term objectives
-
 ### Phase 6 — Machine learning and predictive intelligence — Planned
 
 Intended focus:
@@ -113,44 +169,58 @@ Intended focus:
   for public demonstrations.
 - Model documentation, limitations, and reproducibility.
 
-### Phase 7 — Visualizations and reporting — Planned
+## Longer-term objectives
+
+### Phase 7 — AI analytics assistant — Planned
 
 Intended focus:
 
-- Analytical charts and summary reports generated from synthetic or sanitized
-  data.
-- Reusable plotting/reporting utilities with tests where practical.
-- Static figures and notebooks suitable for a public portfolio.
+- A grounded natural-language assistant for exploring analytical results.
+- Answers derived from computed metrics and documented data, not from private
+  raw inputs.
+- Guardrails against exposing private data, inventing findings, or overstating
+  statistical confidence.
+- Tests and evaluation with synthetic datasets.
 
-### Phase 8 — Query and service layer — Planned
-
-Intended focus:
-
-- A local query/CLI or API surface over the stored snapshots and metadata
-  catalog.
-- Read-only analytical queries with clear performance and privacy boundaries.
-- API documentation and tests; no private data in examples.
-
-### Phase 9 — Public synthetic dataset and reproducibility package — Planned
+### Phase 8 — API and application architecture — Planned
 
 Intended focus:
 
-- A deterministic, documented synthetic cash-game dataset generator.
-- Versioned sample data that is safe to publish.
-- Reproducible notebooks and scripts with pinned dependencies and seeds.
-- Clear statements that public findings use synthetic or appropriately sanitized
-  data, not real player data.
+- A read-only API and application structure over stored analytics outputs and
+  metadata.
+- Clear separation between public analytical surfaces and private local data.
+- API documentation, contract tests, and privacy boundaries.
 
-### Phase 10 — Portfolio release and publication — Planned
+### Phase 9 — Testing, Docker, and CI/CD — Planned
 
 Intended focus:
 
+- Containerized local and deployment environments.
+- Expanded integration and end-to-end test coverage.
+- CI/CD pipelines for reproducible builds, checks, and releases.
+- Documented environment and dependency pinning.
+
+### Phase 10 — Documentation and deployment — Planned
+
+Intended focus:
+
+- Deployment documentation and a reproducible public demonstration environment.
 - Public GitHub repository polish: README, architecture, roadmap, decisions,
   setup, tests, CI, and sample outputs.
-- Medium article describing the problem, architecture, methodology, and results.
-- LinkedIn presentation summarizing the project and portfolio value.
+- Medium article and LinkedIn presentation summarizing the project and portfolio
+  value.
 - Privacy review of every published artifact before release.
 - Licensing decision before public distribution.
+
+### Supporting portfolio deliverables
+
+These deliverables support several phases rather than forming separate phases:
+
+- A deterministic synthetic cash-game dataset generator and versioned sample
+  data that is safe to publish.
+- Analytical charts, summary reports, and notebooks generated from synthetic or
+  sanitized data.
+- Reproducible notebooks and scripts with pinned dependencies and seeds.
 
 ## Portfolio outcomes
 
@@ -174,9 +244,9 @@ The intended portfolio outcomes are:
 ## Current status summary
 
 - Complete: Phase 1, Phase 2, Phase 3A.
-- Next: Phase 3B.
-- Planned: Phases 4–9.
-- Planned publication: Phase 10.
+- Implemented locally, uncommitted: Phase 3B.
+- Next: Phase 3C.
+- Planned: Phases 4–10.
 - Not complete: everything under Upcoming work and Longer-term objectives.
 
 See `PROJECT_STATUS.md` for the verified Git and quality-check snapshot, and

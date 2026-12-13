@@ -41,10 +41,7 @@ def normalize_worksheet(worksheet: RawWorksheet) -> list[CashGamePlayerResult]:
         )
 
     _validate_player_identifier_header(headers[0])
-    session_dates = tuple(
-        _parse_session_date_header(value, column_number=column_number)
-        for column_number, value in enumerate(headers[1:], start=2)
-    )
+    session_dates = _parse_session_date_headers(headers[1:])
 
     records: list[CashGamePlayerResult] = []
     first_row_by_player: dict[str, int] = {}
@@ -106,6 +103,29 @@ def _validate_player_identifier_header(value: object) -> None:
         raise WorkbookStructureError(
             "worksheet first column must contain player identifiers, not session dates"
         )
+
+
+def _parse_session_date_headers(values: tuple[object, ...]) -> tuple[date, ...]:
+    """Parse session-date headers and reject duplicate exact dates.
+
+    Two columns with the same date would otherwise create ambiguous duplicate
+    ``(player, session_date)`` records for a single player row. Error messages
+    report column numbers only.
+    """
+
+    session_dates: list[date] = []
+    first_column_by_date: dict[date, int] = {}
+    for column_number, value in enumerate(values, start=2):
+        session_date = _parse_session_date_header(value, column_number=column_number)
+        first_column = first_column_by_date.get(session_date)
+        if first_column is not None:
+            raise WorkbookStructureError(
+                f"column {column_number}: duplicate session date header; "
+                f"first occurrence at column {first_column}"
+            )
+        first_column_by_date[session_date] = column_number
+        session_dates.append(session_date)
+    return tuple(session_dates)
 
 
 def _parse_session_date_header(value: object, *, column_number: int) -> date:

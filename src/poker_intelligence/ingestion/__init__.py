@@ -10,7 +10,11 @@ from poker_intelligence.ingestion.errors import (
     WorkbookReadError,
     WorkbookStructureError,
 )
-from poker_intelligence.ingestion.excel_reader import RawWorksheet, read_worksheet
+from poker_intelligence.ingestion.excel_reader import (
+    RawWorksheet,
+    read_worksheet,
+    read_worksheet_bytes,
+)
 from poker_intelligence.ingestion.normalizer import normalize_worksheet
 from poker_intelligence.ingestion.pipeline import ingest_cash_game_workbook
 
@@ -25,4 +29,5 @@ __all__ = [
     "ingest_cash_game_workbook",
     "normalize_worksheet",
     "read_worksheet",
+    "read_worksheet_bytes",
 ]

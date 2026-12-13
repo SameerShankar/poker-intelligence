@@ -7,6 +7,7 @@ financial values; that is the normalizer's responsibility.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -39,6 +40,10 @@ def read_worksheet(path: str | Path) -> RawWorksheet:
     one worksheet. Formula cells are rejected rather than evaluated or read
     from a cached result, because formula evaluation is not part of this
     version's contract.
+
+    The file is read into an immutable byte payload once and parsed from that
+    payload, so callers that also hash the source can be sure the parsed bytes
+    are exactly the hashed bytes.
     """
 
     workbook_path = Path(path)
@@ -46,12 +51,31 @@ def read_worksheet(path: str | Path) -> RawWorksheet:
         raise WorkbookReadError(f"workbook path is not a readable file: {workbook_path}")
 
     try:
+        payload = workbook_path.read_bytes()
+    except OSError:
+        raise WorkbookReadError(f"could not read workbook: {workbook_path}") from None
+
+    return read_worksheet_bytes(payload)
+
+
+def read_worksheet_bytes(payload: bytes) -> RawWorksheet:
+    """Read a workbook's only worksheet from an immutable byte payload.
+
+    This is the exact-byte counterpart to :func:`read_worksheet`. The same
+    validation rules apply, but no filesystem path is consulted, so hashing and
+    parsing can operate on the same bytes object.
+    """
+
+    if not isinstance(payload, bytes):
+        raise TypeError("workbook payload must be bytes")
+
+    try:
         # Keep formulas as formulas. Opening with ``data_only=True`` would
         # replace them with cached results, and a formula without a cached
         # result would look like a blank cell.
-        workbook = load_workbook(workbook_path, read_only=True, data_only=False)
+        workbook = load_workbook(BytesIO(payload), read_only=True, data_only=False)
     except (InvalidFileException, BadZipFile, KeyError, OSError, ValueError) as exc:
-        raise WorkbookReadError(f"could not read workbook: {workbook_path}") from exc
+        raise WorkbookReadError("could not read workbook payload") from exc
 
     try:
         worksheets = list(workbook.worksheets)

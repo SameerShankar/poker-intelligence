@@ -22,6 +22,8 @@ from poker_intelligence.ingestion import (
     WorkbookStructureError,
     ingest_cash_game_workbook,
     normalize_worksheet,
+    read_worksheet,
+    read_worksheet_bytes,
 )
 from poker_intelligence.models import CashGamePlayerResult
 
@@ -501,3 +503,59 @@ def test_error_messages_do_not_echo_private_values(tmp_path: Path) -> None:
     assert private_player not in message
     assert private_amount not in message
     assert exc_info.value.__cause__ is None
+
+
+def test_duplicate_exact_session_date_headers_are_rejected(tmp_path: Path) -> None:
+    workbook_path = _write_single_sheet_workbook(
+        tmp_path / "synthetic.xlsx",
+        [
+            ["Player", "2025-06-20", "2025-06-20"],
+            ["Player One", 10, 20],
+        ],
+    )
+
+    with pytest.raises(WorkbookStructureError) as exc_info:
+        ingest_cash_game_workbook(workbook_path)
+
+    message = str(exc_info.value)
+    assert "column 3" in message
+    assert "first occurrence at column 2" in message
+
+
+def test_duplicate_date_headers_are_rejected_before_row_processing() -> None:
+    worksheet = RawWorksheet(
+        headers=("Player", "2025-06-20", "2025-06-20"),
+        rows=(("Player One", 10),),  # malformed width is irrelevant
+    )
+
+    with pytest.raises(WorkbookStructureError, match="duplicate session date header"):
+        normalize_worksheet(worksheet)
+
+
+def test_byte_parsing_matches_path_parsing_and_is_repeatable(tmp_path: Path) -> None:
+    workbook_path = _write_single_sheet_workbook(
+        tmp_path / "synthetic.xlsx",
+        [
+            ["Player", "2025-06-20"],
+            ["Player One", 10],
+        ],
+    )
+    payload = workbook_path.read_bytes()
+
+    from_path = read_worksheet(workbook_path)
+    from_bytes = read_worksheet_bytes(payload)
+
+    assert from_bytes == from_path
+    assert read_worksheet_bytes(payload) == from_bytes
+    assert normalize_worksheet(from_bytes) == normalize_worksheet(from_path)
+
+
+def test_unreadable_workbook_payload_is_rejected() -> None:
+    with pytest.raises(WorkbookReadError, match="could not read workbook"):
+        read_worksheet_bytes(b"this is not an Excel file")
+
+
+@pytest.mark.parametrize("payload", ["text", bytearray(b"bytes"), None])
+def test_non_byte_workbook_payloads_are_rejected(payload: object) -> None:
+    with pytest.raises(TypeError):
+        read_worksheet_bytes(payload)  # type: ignore[arg-type]

@@ -8,7 +8,19 @@ ingestion orchestration.
 from poker_intelligence.storage.duckdb_catalog import (
     INGESTION_RUN_STATUSES,
     INGESTION_RUNS_TABLE,
+    CatalogError,
+    CatalogMigrationError,
+    IngestionRun,
+    find_reusable_successful_run,
+    find_reusable_successful_runs,
+    find_stale_started_runs,
+    find_successful_run_candidates,
+    get_ingestion_run,
     initialize_catalog,
+    insert_started_run,
+    mark_run_failed,
+    mark_run_succeeded,
+    resolve_catalog_dataset_path,
 )
 from poker_intelligence.storage.parquet_store import (
     CASH_GAME_RESULTS_SCHEMA,
@@ -18,6 +30,11 @@ from poker_intelligence.storage.parquet_store import (
     write_cash_game_results_parquet,
 )
 from poker_intelligence.storage.paths import StoragePaths, default_storage_paths
+from poker_intelligence.storage.snapshot_verification import (
+    SnapshotVerification,
+    SnapshotVerificationError,
+    verify_cash_game_results_snapshot,
+)
 
 __all__ = [
     "CASH_GAME_RESULTS_SCHEMA",
@@ -25,9 +42,24 @@ __all__ = [
     "CASH_GAME_RESULTS_STORAGE_DECIMAL_SCALE",
     "INGESTION_RUNS_TABLE",
     "INGESTION_RUN_STATUSES",
+    "CatalogError",
+    "CatalogMigrationError",
+    "IngestionRun",
+    "SnapshotVerification",
+    "SnapshotVerificationError",
     "StoragePaths",
     "default_storage_paths",
+    "find_reusable_successful_run",
+    "find_reusable_successful_runs",
+    "find_stale_started_runs",
+    "find_successful_run_candidates",
+    "get_ingestion_run",
     "initialize_catalog",
+    "insert_started_run",
+    "mark_run_failed",
+    "mark_run_succeeded",
     "read_cash_game_results_parquet",
+    "resolve_catalog_dataset_path",
+    "verify_cash_game_results_snapshot",
     "write_cash_game_results_parquet",
 ]
