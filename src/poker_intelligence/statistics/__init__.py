@@ -25,20 +25,30 @@ from poker_intelligence.statistics.bootstrap import (
     BootstrapResult,
     bootstrap_session_cluster_estimates,
 )
+from poker_intelligence.statistics.reporting import (
+    PLAYER_UNCERTAINTY_CSV_FILENAME,
+    STATISTICAL_REPORT_FILENAME,
+    PlayerUncertaintyReportError,
+    write_player_uncertainty_report,
+)
 
 __all__ = [
     "ACCOUNTING_TOLERANCE",
     "BOOTSTRAP_ASSUMPTIONS",
+    "PLAYER_UNCERTAINTY_CSV_FILENAME",
+    "STATISTICAL_REPORT_FILENAME",
     "BootstrapConfig",
     "BootstrapError",
     "BootstrapEstimate",
     "BootstrapResult",
     "PlayerAttendance",
     "PlayerSessionOutcome",
+    "PlayerUncertaintyReportError",
     "SessionSummary",
     "StatisticalAssumption",
     "StatisticalDataset",
     "StatisticsAssemblyError",
     "assemble_statistical_dataset",
     "bootstrap_session_cluster_estimates",
+    "write_player_uncertainty_report",
 ]
