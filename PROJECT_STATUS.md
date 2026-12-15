@@ -1,9 +1,9 @@
 # Project Status
 
-**Snapshot date:** 2026-12-14
+**Snapshot date:** 2026-12-15
 **Current branch:** `feat/data-contracts`
-**Current HEAD:** `2612480da57d8ff8e3b2e3df174ac0772e5789e8` (`Complete Phase 3B catalog integrity and versioning`)
-**Current phase:** Phases 1-3B are committed. Phase 3C is implemented and tested locally but **not committed**. No Phase 3C code has been staged, committed, or pushed.
+**Current HEAD:** `1d1601f155a25bbe7492b8e33d95316a7f4b48b1` (`Add configurable local data directory`)
+**Current phase:** Phases 1-3C are committed. Descriptive analytics Stages 1-3 are implemented and tested locally but **not committed**. No analytics code has been staged, committed, or pushed.
 
 This document records what is actually implemented in the repository. It is not
 a plan. For intended work, see `ROADMAP.md`; for architectural decisions, see
@@ -219,6 +219,29 @@ Important semantics:
 
 Verified quality gate (local, 2026-12-14): `uv run ruff check .` pass; `uv run ruff format --check .` pass; `uv run mypy src tests` pass; `uv run pytest -q` pass (302 passed); `git diff --check` pass.
 
+## 4A. Locally implemented descriptive analytics (uncommitted)
+
+**Status:** Stages 1-3 implemented and tested in the working tree; **not committed**.
+
+- `src/poker_intelligence/analytics/descriptive.py` computes the five
+  descriptive-analysis areas from validated canonical records.
+- `src/poker_intelligence/analytics/report.py` writes CSV exports, safe JSON
+  metadata, and a consolidated Markdown report. It resolves private output
+  directories from configured storage paths and refuses repository-local
+  destinations.
+- `src/poker_intelligence/analytics/visualizations.py` uses Matplotlib to
+  generate five static PNG figures from the existing analysis result. It does
+  not recompute metrics and does not add a CLI.
+- `docs/ANALYTICS.md` documents the APIs, output files, figures, metric
+  conventions, privacy boundary, and descriptive limitations.
+- Synthetic tests cover metric calculations, report serialization/metadata,
+  deterministic figure output, output ordering, private output refusal,
+  configured output paths, single-session/unavailable-standard-deviation edge
+  cases, monthly outcome count reconciliation, and 28-player scatter layouts.
+- Matplotlib is the only added runtime dependency; Pandas, Seaborn, Plotly,
+  Streamlit, dashboards, statistical inference, and machine learning remain
+  out of scope.
+
 ## 5. Implemented architecture
 
 ```text
@@ -228,6 +251,7 @@ src/poker_intelligence/
   versioning.py               Pipeline/schema/catalog versions and identity
   hashing.py                  Exact-byte SHA-256 helper
   error_types.py              Controlled ingestion error classifications
+  analytics/                  Descriptive metrics, exports, and figures (local, uncommitted)
   ingestion/
     __init__.py               Public ingestion exports
     errors.py                 Typed ingestion exceptions
@@ -286,10 +310,11 @@ Do not describe any of the following as complete:
 
 - Automatic stale-run recovery or a recovery schedule (recovery is explicit/manual only).
 - Automatic orphan-snapshot reconciliation/deletion or a mutable global "current snapshot" pointer.
-- Session-level, player-level, or bankroll analytics.
+- Bankroll analytics beyond the implemented descriptive player/session metrics.
 - Statistical analysis, variance/confidence calculations, or risk modeling.
 - Machine learning or predictive modeling.
-- Visualizations, dashboards, notebooks, or reports.
+- Dashboards, notebooks, or public reports; private static descriptive figures
+  and reports are implemented locally.
 - Web APIs/services, dashboards, or a real CLI beyond the placeholder `main()`.
 - Public synthetic dataset generation or publication.
 - GitHub repository publication, Medium article, or LinkedIn presentation.
@@ -298,7 +323,7 @@ Do not describe any of the following as complete:
 - End-to-end testing or configuration of the GitHub Copilot custom agent and
   prompt files. **Copilot has not yet been tested.**
 
-## 6. Quality status (verified locally 2026-12-14)
+## 6. Quality status (verified locally 2026-12-15)
 
 Commands run from the repository root:
 
@@ -315,17 +340,19 @@ Results:
 | Check | Result |
 | --- | --- |
 | Ruff lint | All checks passed |
-| Ruff format | 43 files already formatted |
-| Mypy | Success: no issues found in 32 source files |
-| Pytest | 302 passed |
+| Ruff format | 51 files already formatted |
+| Mypy | Success: no issues found in 39 source files |
+| Pytest | 343 passed |
 | git diff --check | No output (pass) |
 
-Phase 3C work is locally implemented and verified by these checks, but it is not committed.
+Descriptive analytics Stages 1-3 are locally implemented and verified by these
+checks, but they are not committed.
 
 ## 7. Next intended phase
 
-Phase 4 — analytical core — is the next intended phase after review/commit of
-the local Phase 3B/3C work. It is **not implemented**.
+Review of the local descriptive analytics stages is next. Statistical
+inference, machine learning, dashboards, and later phases are **not
+implemented**.
 
 ## 8. Documentation and agent context
 
@@ -336,6 +363,8 @@ Commit `3a7d396` added the shared agent and project documentation:
 - `ROADMAP.md` — phase sequence and portfolio outcomes.
 - `DECISIONS.md` — accepted architectural decisions and evidence.
 - `docs/PORTFOLIO_PLAN.md` — GitHub, Medium, and LinkedIn publication plan.
+- `docs/ANALYTICS.md` — descriptive analytics API, outputs, and limitations
+  (local, uncommitted).
 - `.github/agents/poker-architect.agent.md` — read-only Copilot architecture
   agent.
 - `.github/prompts/*.prompt.md` — reusable planning, review, and status-update

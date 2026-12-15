@@ -5,7 +5,7 @@ Foundation repository for a professional-grade poker analytics and AI engineerin
 ## Status
 
 This repository is in the **foundation + ingestion + local storage/orchestration** stage.
-Phases 1-3B are committed. Phase 3C is implemented and tested locally but **not committed**. Analytics, machine learning, APIs, and dashboards are not implemented.
+Phases 1-3C are committed. Descriptive analytics Stages 1-3 are implemented and tested locally but **not committed**. Statistical inference, machine learning, APIs, and dashboards are not yet implemented.
 
 ## Principles
 
@@ -62,6 +62,19 @@ uv run pre-commit run --all-files
 - `tests/` — automated tests
 - `data/` — local data location (ignored by default; see `data/README.md`)
 - `.github/workflows/ci.yml` — CI quality checks
+
+## Descriptive analytics and private reports
+
+The descriptive analytics workflow recalculates data quality, overall
+attendance/outcomes, player performance distributions, monthly activity, and
+player comparisons from validated Parquet snapshot records. It writes CSV
+exports, safe JSON metadata, a consolidated Markdown report, and five static
+PNG figures.
+
+See `docs/ANALYTICS.md` for the public APIs, figure filenames, metric
+conventions, sample-size interpretation, and the private output-directory
+rules. Real-data reports and figures are written only under the configured
+`POKER_DATA_DIR`, outside the Git repository.
 
 ## Development workflow (recommended)
 
