@@ -2,8 +2,8 @@
 
 **Snapshot date:** 2026-12-15
 **Current branch:** `feat/data-contracts`
-**Current HEAD:** `1d1601f155a25bbe7492b8e33d95316a7f4b48b1` (`Add configurable local data directory`)
-**Current phase:** Phases 1-3C are committed. Descriptive analytics Stages 1-3 are implemented and tested locally but **not committed**. No analytics code has been staged, committed, or pushed.
+**Current HEAD:** `6b40d1c409a0bbba1f70bb97dd80f61d0f176844` (`Add player statistical uncertainty reporting`)
+**Current phase:** Phases 1-3C, descriptive analytics, and statistical inference Stages 4A.1, 4A.2, and 4B.1 are committed. Stage 4B.2 session-group bootstrap (4B.2a), session-group reporting (4B.2b), and the 4B.2b validation-hardening patch are implemented and tested locally but **not committed**. Nothing is staged, committed, or pushed beyond HEAD `6b40d1c`.
 
 This document records what is actually implemented in the repository. It is not
 a plan. For intended work, see `ROADMAP.md`; for architectural decisions, see
@@ -14,32 +14,29 @@ a plan. For intended work, see `ROADMAP.md`; for architectural decisions, see
 | Item | Observed state |
 | --- | --- |
 | Branch | `feat/data-contracts` |
-| HEAD commit | `2612480da57d8ff8e3b2e3df174ac0772e5789e8` |
-| HEAD short hash | `2612480` |
-| HEAD subject | `Complete Phase 3B catalog integrity and versioning` |
+| HEAD commit | `6b40d1c409a0bbba1f70bb97dd80f61d0f176844` |
+| HEAD short hash | `6b40d1c` |
+| HEAD subject | `Add player statistical uncertainty reporting` |
 | HEAD author | Sameer Shankar |
-| HEAD date | Sun Dec 13 01:39:12 2026 -0700 |
+| HEAD date | Tue Dec 15 14:32:11 2026 -0700 |
 | Configured remote | None |
 | Staged changes | None |
-| Modified tracked files | see `git status --short` (documentation updates and Phase 3C public exports in `src/poker_intelligence/ingestion/__init__.py`; Phase 3B code is committed) |
-| Untracked files (pre-existing, do not touch) | `opencode_session_handoff.txt`, `phase2_ingestion_work_summary.txt` |
-| Untracked files (Phase 3C) | `src/poker_intelligence/ingestion/orchestration.py`, `src/poker_intelligence/storage/ingestion_lock.py`, `tests/test_ingestion_lock.py`, `tests/test_ingestion_orchestration.py`, `tests/test_stale_run_recovery.py` |
-| Working tree classification | Dirty because of uncommitted Phase 3C implementation/doc work and two pre-existing untracked handoffs |
+| Modified tracked files | `src/poker_intelligence/statistics/__init__.py`, `src/poker_intelligence/statistics/bootstrap.py` (Stage 4B.2a group bootstrap and 4B.2b reporting exports, uncommitted) |
+| Untracked files (Stage 4B.2) | `src/poker_intelligence/statistics/group_reporting.py`, `tests/test_statistics_group_bootstrap.py`, `tests/test_statistics_group_reporting.py` |
+| Working tree classification | Dirty because of uncommitted Stage 4B.2a/4B.2b implementation, hardening patch, and these documentation updates |
 
-Run `git status --short` for the live working tree. The two pre-existing handoff files must remain untouched.
-
-The two pre-existing untracked files are handoff/work-summary records and must be
-preserved. Nothing was staged, committed, or pushed. Run `git status --short` for
-the live state.
+Run `git status --short` for the live working tree. Nothing was staged,
+committed, or pushed beyond HEAD `6b40d1c`.
 
 ### Commit history at this snapshot
 
 ```text
+6b40d1c Add player statistical uncertainty reporting
+0e6a813 Add statistical dataset assembly and session-cluster bootstrap
+5e52611 Add descriptive analytics and visualizations
+1d1601f Add configurable local data directory
+312d181 Add ingestion orchestration and run lifecycle
 2612480 Complete Phase 3B catalog integrity and versioning
-3a7d396 Add project documentation and AI agent configuration
-857a9cd Add DuckDB and Parquet storage foundation
-dd1ff89 Implement Excel ingestion pipeline
-412d613 Build project foundation and define cash game data contract
 ```
 
 ## 2. Completed phases
@@ -239,8 +236,106 @@ Verified quality gate (local, 2026-12-14): `uv run ruff check .` pass; `uv run r
   configured output paths, single-session/unavailable-standard-deviation edge
   cases, monthly outcome count reconciliation, and 28-player scatter layouts.
 - Matplotlib is the only added runtime dependency; Pandas, Seaborn, Plotly,
-  Streamlit, dashboards, statistical inference, and machine learning remain
-  out of scope.
+  Streamlit, dashboards, and machine learning remain out of scope for the
+  descriptive analytics stages. Statistical inference is covered separately
+  in §4B below.
+
+## 4B. Statistical inference (Stages 4A-4B.2)
+
+**Status:** Stages 4A.1 (dataset assembly), 4A.2 (player session-cluster
+bootstrap), and 4B.1 (player uncertainty reporting) are committed at HEAD
+`6b40d1c`. Stage 4B.2a (session-group bootstrap), Stage 4B.2b (session-group
+reporting), and the 4B.2b validation-hardening patch are implemented and
+tested locally but **not committed**.
+
+### Stage 4B.2a — session-group bootstrap (uncommitted)
+
+Public API (exported from `poker_intelligence.statistics`):
+
+```python
+from poker_intelligence.statistics import bootstrap_session_group_estimates
+
+result = bootstrap_session_group_estimates(dataset)  # optional BootstrapConfig
+```
+
+Group estimands (`SESSION_GROUP_ESTIMANDS`, in this order):
+
+1. `mean_session_win_share` — average of each session's winning-player share
+   (winning attended players divided by attended players). Sessions receive
+   equal weight; break-even players remain in the denominator but are not
+   counted as winners.
+2. `median_session_median_net_result` — median of per-session medians of
+   player net results. Even-sized medians average the two middle values.
+3. `mean_session_mean_abs_net_result` — average of per-session mean absolute
+   player net results. This describes outcome magnitude, not risk-adjusted
+   performance.
+
+Bootstrap methodology:
+
+- Session-cluster percentile bootstrap: complete sessions are resampled with
+  replacement; each replicate draws exactly the observed number of sessions,
+  and repeated draws count with their multiplicity.
+- Uses the existing `BootstrapConfig` (replicates, seed, confidence level) and
+  the existing deterministic local RNG behavior.
+- Insufficient data: when fewer than two sessions are observed or fewer than
+  two replicates are configured, no interval is reported (`insufficient_data`
+  is true and interval fields are empty); observed values are still reported.
+  With fewer than two sessions every replicate would be identical.
+
+### Stage 4B.2b — session-group reporting (uncommitted)
+
+Public API (exported from `poker_intelligence.statistics`):
+
+```python
+from poker_intelligence.statistics import write_session_group_report
+
+paths = write_session_group_report(dataset, group_result, output_dir=..., generated_at_utc=...)
+```
+
+Artifacts written to the explicitly supplied, repository-refused output
+directory:
+
+- `session_group_uncertainty.csv` — nine columns, in order:
+  `estimand`, `observed_value`, `confidence_interval_lower`,
+  `confidence_interval_upper`, `confidence_level`, `valid_replicates`,
+  `invalid_replicates`, `insufficient_data`, `session_count`.
+- `session_group_report.md` — provenance, results table, estimand
+  definitions, methodology, limitations, and assumptions. Attendance context
+  (minimum/median/maximum attended players per session) is derived from the
+  validated dataset. The exact approved `GROUP_BOOTSTRAP_ASSUMPTIONS` tuple
+  is validated before any report generation or filesystem write, and the
+  estimates are read as retained — reporting never recalculates them.
+
+### Validation-hardening patch (uncommitted)
+
+Input validation in `group_reporting.py` was hardened after audit:
+
+- The dataset outcome grid is cross-validated (via the bootstrap outcome
+  builder): per-session attended counts must equal each
+  `SessionSummary.player_count`, and their sum must equal
+  `dataset.record_count`.
+- `group_result.assumptions` must exactly equal
+  `GROUP_BOOTSTRAP_ASSUMPTIONS`; arbitrary or modified assumptions are
+  rejected before rendering.
+- Structural guards reject malformed containers/elements with
+  `SessionGroupReportError`; raw `TypeError`/`AttributeError` do not escape.
+- Error messages remain privacy-safe (no player names, outcomes, or metadata
+  values).
+
+### Stage 4B.2 limitations
+
+- Equal-session weighting deliberately differs from pooled player-session
+  weighting, where a session's influence grows with its attendance.
+- Sessions are the resampling clusters; within-session outcomes and
+  dependence are preserved, but temporal dependence between sessions is not
+  resolved.
+- Estimates are descriptive summaries of historical sessions. They do not
+  establish pure skill, causal effects, risk-adjusted performance, or future
+  profitability.
+- Group mean net profit is omitted because session totals are approximately
+  zero-sum by accounting construction.
+- Session-level median estimates (and their intervals) may be unstable with
+  small attendance or few sessions.
 
 ## 5. Implemented architecture
 
@@ -252,6 +347,7 @@ src/poker_intelligence/
   hashing.py                  Exact-byte SHA-256 helper
   error_types.py              Controlled ingestion error classifications
   analytics/                  Descriptive metrics, exports, and figures (local, uncommitted)
+  statistics/                 Dataset assembly, session-cluster bootstrap, player/group uncertainty reporting (Stage 4B.2 local, uncommitted)
   ingestion/
     __init__.py               Public ingestion exports
     errors.py                 Typed ingestion exceptions
@@ -311,7 +407,10 @@ Do not describe any of the following as complete:
 - Automatic stale-run recovery or a recovery schedule (recovery is explicit/manual only).
 - Automatic orphan-snapshot reconciliation/deletion or a mutable global "current snapshot" pointer.
 - Bankroll analytics beyond the implemented descriptive player/session metrics.
-- Statistical analysis, variance/confidence calculations, or risk modeling.
+- Risk modeling beyond the implemented bootstrap uncertainty intervals.
+  Statistical inference itself is implemented: player-level reporting
+  (Stage 4B.1) is committed, and session-group bootstrap/reporting
+  (Stages 4B.2a/4B.2b) is implemented locally but not committed.
 - Machine learning or predictive modeling.
 - Dashboards, notebooks, or public reports; private static descriptive figures
   and reports are implemented locally.
@@ -340,19 +439,21 @@ Results:
 | Check | Result |
 | --- | --- |
 | Ruff lint | All checks passed |
-| Ruff format | 51 files already formatted |
-| Mypy | Success: no issues found in 39 source files |
-| Pytest | 343 passed |
+| Ruff format | 61 files already formatted |
+| Mypy | Success: no issues found in 49 source files |
+| Pytest | 445 passed |
 | git diff --check | No output (pass) |
 
-Descriptive analytics Stages 1-3 are locally implemented and verified by these
-checks, but they are not committed.
+Stages through 4B.1 are committed at HEAD `6b40d1c`. Stage 4B.2a, Stage 4B.2b,
+the validation-hardening patch, and these documentation updates are
+implemented locally, verified by these checks, but not committed.
 
 ## 7. Next intended phase
 
-Review of the local descriptive analytics stages is next. Statistical
-inference, machine learning, dashboards, and later phases are **not
-implemented**.
+Stage 4B.2 (session-group bootstrap, reporting, and validation hardening) is
+implemented locally and uncommitted; review and commit are the immediate next
+steps. Machine learning, dashboards, APIs, and later phases are **not
+implemented**, and no later phase has been started.
 
 ## 8. Documentation and agent context
 

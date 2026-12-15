@@ -40,6 +40,16 @@ _MEAN_ESTIMAND = "mean_net_per_attended_session"
 _WIN_RATE_ESTIMAND = "session_win_rate"
 _METHOD = "session_cluster_percentile_bootstrap"
 _RESAMPLING_UNIT = "observed_session_cluster"
+_MEAN_SESSION_WIN_SHARE_ESTIMAND = "mean_session_win_share"
+_MEDIAN_SESSION_MEDIAN_ESTIMAND = "median_session_median_net_result"
+_MEAN_SESSION_MEAN_ABS_ESTIMAND = "mean_session_mean_abs_net_result"
+_GROUP_RESAMPLING_UNIT = "session"
+
+SESSION_GROUP_ESTIMANDS: tuple[str, ...] = (
+    _MEAN_SESSION_WIN_SHARE_ESTIMAND,
+    _MEDIAN_SESSION_MEDIAN_ESTIMAND,
+    _MEAN_SESSION_MEAN_ABS_ESTIMAND,
+)
 
 
 class BootstrapError(ValueError):
@@ -97,6 +107,39 @@ class BootstrapResult:
     assumptions: tuple[StatisticalAssumption, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class SessionGroupEstimate:
+    """Bootstrap estimate for one session-level group estimand.
+
+    ``insufficient_data`` is true when no confidence interval is reported:
+    fewer than two observed sessions (every replicate would be identical) or
+    fewer than two bootstrap replicates.
+    """
+
+    estimand: str
+    observed_value: Decimal | None
+    ci_lower: Decimal | None
+    ci_upper: Decimal | None
+    confidence_level: Decimal
+    valid_replicates: int
+    invalid_replicates: int
+    session_count: int
+    insufficient_data: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SessionGroupBootstrapResult:
+    """Deterministic result of session-level group bootstrap estimation."""
+
+    config: BootstrapConfig
+    method: str
+    resampling_unit: str
+    session_count: int
+    player_count: int
+    estimates: tuple[SessionGroupEstimate, ...]
+    assumptions: tuple[StatisticalAssumption, ...]
+
+
 BOOTSTRAP_ASSUMPTIONS: tuple[StatisticalAssumption, ...] = (
     StatisticalAssumption(
         code="exchangeable_session_clusters",
@@ -138,6 +181,53 @@ BOOTSTRAP_ASSUMPTIONS: tuple[StatisticalAssumption, ...] = (
         description=(
             "Bootstrap intervals describe resampling uncertainty for observed summaries; "
             "they do not establish skill, causal effects, or future profitability."
+        ),
+    ),
+    StatisticalAssumption(
+        code="observed_sessions_only",
+        description=(
+            "Only observed sessions represented in the dataset are resampled; unobserved "
+            "sessions are unknown and existing session accounting imbalances are preserved."
+        ),
+    ),
+)
+
+GROUP_BOOTSTRAP_ASSUMPTIONS: tuple[StatisticalAssumption, ...] = (
+    StatisticalAssumption(
+        code="exchangeable_session_clusters",
+        description=(
+            "Observed sessions are treated as approximately exchangeable clusters for "
+            "resampling; temporal dependence or game-condition changes may violate this."
+        ),
+    ),
+    StatisticalAssumption(
+        code="session_equal_weighting",
+        description=(
+            "Each session receives equal weight in group estimands regardless of "
+            "attendance; this differs from pooled player-session rates, which weight "
+            "sessions by their number of attended player outcomes."
+        ),
+    ),
+    StatisticalAssumption(
+        code="zero_sum_no_group_mean",
+        description=(
+            "Session totals are approximately zero-sum, so an overall mean net result "
+            "would be near zero by accounting construction; no group mean-profit "
+            "estimand is reported."
+        ),
+    ),
+    StatisticalAssumption(
+        code="median_estimator_instability",
+        description=(
+            "The median-of-medians estimand and its interval can be unstable when "
+            "the number of observed sessions is small."
+        ),
+    ),
+    StatisticalAssumption(
+        code="magnitude_not_risk_or_skill",
+        description=(
+            "Mean absolute net result describes outcome magnitude only; it is not "
+            "risk-adjusted performance, skill, a causal effect, or a forecast."
         ),
     ),
     StatisticalAssumption(
@@ -430,6 +520,20 @@ def _empty_estimate(
     )
 
 
+def _generate_session_draws(
+    session_indices: list[int], *, replicates: int, seed: int
+) -> list[list[int]]:
+    """Generate bootstrap draw sequences with a local RNG.
+
+    Each of the ``replicates`` draws selects ``len(session_indices)`` session
+    indices with replacement; duplicates are allowed and meaningful. The draw
+    sequence depends only on the population order, replicate count, and seed.
+    """
+
+    rng = random.Random(seed)
+    return [rng.choices(session_indices, k=len(session_indices)) for _ in range(replicates)]
+
+
 def bootstrap_session_cluster_estimates(
     dataset: StatisticalDataset,
     *,
@@ -459,13 +563,12 @@ def bootstrap_session_cluster_estimates(
         raise BootstrapError("dataset sessions are inconsistent with session_count")
 
     replicates = resolved_config.replicates
-    rng = random.Random(resolved_config.seed)
 
     # Precompute replicate draw sequences once for determinism and consistency.
     # Each draw is a session index; duplicates are allowed and meaningful.
-    draws: list[list[int]] = []
-    for _ in range(replicates):
-        draws.append(rng.choices(session_indices, k=len(session_indices)))
+    draws = _generate_session_draws(
+        session_indices, replicates=replicates, seed=resolved_config.seed
+    )
 
     estimates: list[BootstrapEstimate] = []
     for player in validated_dataset.players:
@@ -560,4 +663,146 @@ def bootstrap_session_cluster_estimates(
         player_count=validated_dataset.player_count,
         estimates=tuple(estimates),
         assumptions=BOOTSTRAP_ASSUMPTIONS,
+    )
+
+
+def _median_decimal(values: list[Decimal]) -> Decimal:
+    """Median of a non-empty Decimal list; even counts average the middle two."""
+
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2 == 1:
+        return ordered[middle]
+    return _divide(_decimal_sum_exact([ordered[middle - 1], ordered[middle]]), 2)
+
+
+def _session_functionals(
+    values_by_session: list[list[Decimal]],
+) -> tuple[list[Decimal], list[Decimal], list[Decimal]]:
+    """Per-session win shares, medians, and mean absolute results."""
+
+    win_shares: list[Decimal] = []
+    medians: list[Decimal] = []
+    mean_absolutes: list[Decimal] = []
+    for values in values_by_session:
+        wins = sum(1 for value in values if value > _DECIMAL_ZERO)
+        win_shares.append(_divide(Decimal(wins), len(values)))
+        medians.append(_median_decimal(values))
+        mean_absolutes.append(
+            _divide(_decimal_sum_exact([value.copy_abs() for value in values]), len(values))
+        )
+    return win_shares, medians, mean_absolutes
+
+
+def _group_estimand_values(
+    win_shares: list[Decimal],
+    medians: list[Decimal],
+    mean_absolutes: list[Decimal],
+) -> tuple[Decimal, Decimal, Decimal]:
+    """Combine per-session functionals into the three group estimands."""
+
+    return (
+        _divide(_decimal_sum_exact(win_shares), len(win_shares)),
+        _median_decimal(medians),
+        _divide(_decimal_sum_exact(mean_absolutes), len(mean_absolutes)),
+    )
+
+
+def bootstrap_session_group_estimates(
+    dataset: StatisticalDataset,
+    *,
+    config: BootstrapConfig | None = None,
+) -> SessionGroupBootstrapResult:
+    """Estimate session-level group summaries with session-cluster bootstrap.
+
+    The three estimands weight every observed session equally, regardless of
+    attendance (see ``GROUP_BOOTSTRAP_ASSUMPTIONS``). Each bootstrap replicate
+    resamples complete sessions with replacement — exactly as many draws as
+    observed sessions, repeated draws counted repeatedly — and recalculates
+    all three estimands. Every drawn session contains at least one attended
+    player in a valid assembled dataset, so every replicate is valid; with
+    fewer than two observed sessions no interval is reported because every
+    replicate would be identical.
+
+    Returns:
+        A frozen ``SessionGroupBootstrapResult`` with estimands in
+        ``SESSION_GROUP_ESTIMANDS`` order.
+
+    Raises:
+        BootstrapError: If configuration or dataset input is invalid.
+    """
+
+    resolved_config = _validate_config(config or BootstrapConfig())
+    validated_dataset = _validate_dataset(dataset)
+    session_outcomes = _build_session_outcomes(validated_dataset)
+
+    session_indices = [session.session_index for session in validated_dataset.sessions]
+    if len(session_indices) != validated_dataset.session_count:
+        raise BootstrapError("dataset sessions are inconsistent with session_count")
+
+    values_by_session: list[list[Decimal]] = []
+    for session_index in session_indices:
+        attended_values: list[Decimal] = []
+        for attended, net_result in session_outcomes[session_index].values():
+            if not attended:
+                continue
+            if net_result is None or not isinstance(net_result, Decimal):
+                raise BootstrapError("dataset outcomes contain an invalid attended net_result")
+            attended_values.append(net_result)
+        if not attended_values:
+            raise BootstrapError("dataset sessions must contain at least one attended player")
+        values_by_session.append(attended_values)
+
+    win_shares, medians, mean_absolutes = _session_functionals(values_by_session)
+    observed_values = _group_estimand_values(win_shares, medians, mean_absolutes)
+
+    replicates = resolved_config.replicates
+    draws = _generate_session_draws(
+        session_indices, replicates=replicates, seed=resolved_config.seed
+    )
+    position_by_index = {session_index: pos for pos, session_index in enumerate(session_indices)}
+    replicate_values: tuple[list[Decimal], list[Decimal], list[Decimal]] = ([], [], [])
+    for draw in draws:
+        positions = [position_by_index[session_index] for session_index in draw]
+        values = _group_estimand_values(
+            [win_shares[pos] for pos in positions],
+            [medians[pos] for pos in positions],
+            [mean_absolutes[pos] for pos in positions],
+        )
+        for accumulated, value in zip(replicate_values, values, strict=True):
+            accumulated.append(value)
+
+    estimates: list[SessionGroupEstimate] = []
+    for estimand, observed_value, replicates_for_estimand in zip(
+        SESSION_GROUP_ESTIMANDS, observed_values, replicate_values, strict=True
+    ):
+        if validated_dataset.session_count >= 2:
+            ci_lower, ci_upper = _confidence_interval(
+                replicates_for_estimand,
+                confidence_level=resolved_config.confidence_level,
+            )
+        else:
+            ci_lower, ci_upper = None, None
+        estimates.append(
+            SessionGroupEstimate(
+                estimand=estimand,
+                observed_value=observed_value,
+                ci_lower=ci_lower,
+                ci_upper=ci_upper,
+                confidence_level=resolved_config.confidence_level,
+                valid_replicates=replicates,
+                invalid_replicates=0,
+                session_count=validated_dataset.session_count,
+                insufficient_data=ci_lower is None,
+            )
+        )
+
+    return SessionGroupBootstrapResult(
+        config=resolved_config,
+        method=_METHOD,
+        resampling_unit=_GROUP_RESAMPLING_UNIT,
+        session_count=validated_dataset.session_count,
+        player_count=validated_dataset.player_count,
+        estimates=tuple(estimates),
+        assumptions=GROUP_BOOTSTRAP_ASSUMPTIONS,
     )

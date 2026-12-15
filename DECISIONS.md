@@ -5,7 +5,7 @@ Each decision is supported by source code, tests, configuration, or existing
 documentation. Do not add speculative decisions or invent rationale. A new
 decision should be added only after it is implemented or explicitly approved.
 
-**Last reviewed:** 2026-12-14
+**Last reviewed:** 2026-12-15
 
 ## D-001 — One canonical application record: `CashGamePlayerResult`
 
@@ -456,3 +456,74 @@ the Phase 2 parse-only contract (`ingest_cash_game_workbook()` remains unchanged
 `tests/test_ingestion_lock.py`, `tests/test_ingestion_orchestration.py`,
 `tests/test_stale_run_recovery.py`; verified by local quality gates (ruff,
 format check, mypy, pytest, git diff --check).
+
+## D-025 — Group estimands are session-level, equal-weighted, and exclude group mean profit
+
+**Status:** Implemented locally (uncommitted, Stage 4B.2a)
+
+**Decision:** Group-level analysis reports three session-level estimands
+(`SESSION_GROUP_ESTIMANDS` in `bootstrap.py`), each weighting every observed
+session equally regardless of attendance:
+
+- `mean_session_win_share` — mean of per-session winning-player shares
+  (break-even players count in denominators, never as wins);
+- `median_session_median_net_result` — median of per-session median net
+  results (even-sized medians average the two middle values);
+- `mean_session_mean_abs_net_result` — mean of per-session mean absolute net
+  results, describing outcome magnitude only.
+
+No pooled player-session aggregate is reported, and no group mean net profit
+estimand is included: session totals are approximately zero-sum by accounting
+construction, so a group mean would sit near zero regardless of play.
+
+Equal session weighting is deliberate. The estimands describe the typical
+session as the group unit; pooled weighting would let high-attendance
+sessions dominate and would answer a different question (the typical
+player-session). The three estimands are complementary rather than
+redundant: win share captures participation outcomes, the median-of-medians
+captures the typical session's central result, and mean absolute result
+captures outcome magnitude.
+
+**Rationale / evidence:** `_session_functionals` and
+`_group_estimand_values` in `bootstrap.py` compute the per-session values and
+equal-weighted combinations; `GROUP_BOOTSTRAP_ASSUMPTIONS`
+(`session_equal_weighting`, `zero_sum_no_group_mean`,
+`magnitude_not_risk_or_skill`) records the weighting choice, the omitted
+group mean, and the magnitude interpretation. Covered by
+`tests/test_statistics_group_bootstrap.py`. See `PROJECT_STATUS.md` §4B for
+implementation detail.
+
+## D-026 — Group uncertainty resamples complete sessions, not player-session records
+
+**Status:** Implemented locally (uncommitted, Stages 4B.2a/4B.2b)
+
+**Decision:** Group uncertainty uses the session-cluster percentile bootstrap
+(`bootstrap_session_group_estimates`): each replicate resamples complete
+sessions with replacement — exactly as many draws as observed sessions,
+repeated draws counted with multiplicity — preserving within-session
+dependence among players. Individual player-session records are never
+resampled independently, which would break session structure and understate
+dependence-driven uncertainty.
+
+Intervals require at least two observed sessions and at least two configured
+replicates; otherwise `insufficient_data` is true, interval fields are empty,
+and observed values are still reported (with one session every replicate
+would be identical, so an interval would be fabricated precision).
+
+Interpretation: estimates are descriptive summaries of historical sessions
+with resampling uncertainty. Equal-session weighting differs from pooled
+player-session weighting; sessions are clusters, so temporal dependence
+between sessions is not resolved; and the estimates establish no pure skill,
+causal effect, risk-adjusted performance, or future profitability. Median
+estimates may be unstable with small attendance.
+
+`write_session_group_report` (`group_reporting.py`) publishes these results
+without recalculation and validates inputs before writing: the outcome grid
+must match per-session attendance summaries and `record_count`, and
+`group_result.assumptions` must exactly equal `GROUP_BOOTSTRAP_ASSUMPTIONS`.
+
+**Rationale / evidence:** `bootstrap_session_group_estimates` and
+`_generate_session_draws` in `bootstrap.py`; the insufficient-data contract
+and input validation in `group_reporting.py`; tests in
+`tests/test_statistics_group_bootstrap.py` and
+`tests/test_statistics_group_reporting.py`.
