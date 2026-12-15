@@ -86,6 +86,40 @@ def _update_catalog(paths: StoragePaths, sql: str, parameters: list[object]) -> 
         connection.execute(sql, parameters)
 
 
+def test_ingest_workbook_uses_poker_data_dir_env_and_keeps_source_path_independent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    data_dir = tmp_path / "env-data"
+    monkeypatch.setenv("POKER_DATA_DIR", str(data_dir))
+    monkeypatch.delenv("POKER_INTELLIGENCE_DATA_DIR", raising=False)
+
+    source_dir = tmp_path / "inputs"
+    source_dir.mkdir()
+    source = _write_single_sheet_workbook(source_dir / "synthetic.xlsx", _valid_rows())
+
+    result = ingest_workbook(source)
+
+    assert result.status == "succeeded"
+    assert result.run_id is not None
+    assert result.reused is False
+
+    expected_paths = StoragePaths(data_dir=data_dir)
+    run = get_ingestion_run(expected_paths.catalog_db_path, result.run_id)
+    assert run is not None
+    assert run.status == "succeeded"
+    assert run.dataset_path is not None
+    assert (expected_paths.data_dir / run.dataset_path).is_file()
+    assert expected_paths.warehouse_dir.is_dir()
+    assert expected_paths.cash_game_runs_dir.is_dir()
+
+    # Source path is independent from storage directory.
+    assert source.parent == source_dir
+    assert not (source_dir / "local").exists()
+    assert not (source_dir / "processed").exists()
+    # The env-configured base was used; the cwd/project-root default under tmp_path was not.
+    assert not (tmp_path / "data").exists()
+
+
 def test_first_ingestion_succeeds_and_persists_run_and_snapshot(tmp_path: Path) -> None:
     paths = _paths(tmp_path)
     source = _valid_workbook(tmp_path)

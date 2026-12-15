@@ -52,7 +52,8 @@ uv run pre-commit run --all-files
 - Do not add the original private workbook to this repository.
 - Do not commit real player/session data in any format.
 - See `data/README.md` for local data rules.
-- Use `.env.example` as a template for local-only configuration; never commit `.env`.
+- Use `.env.example` as a template for local-only configuration; never commit `.env`. `.env.example` is not loaded automatically (no dotenv dependency) — export variables in your shell or supply them via the execution environment.
+- By default, local storage (DuckDB catalog + processed Parquet snapshots) uses `data/` in the repo with the same internal layout. To use a different local/private base directory, export `POKER_DATA_DIR` to an absolute path (preferred). `POKER_INTELLIGENCE_DATA_DIR` is accepted as a legacy fallback; if both are set, `POKER_DATA_DIR` wins. If neither is set, default behavior is unchanged. The ingestion `source_path` workbook argument remains independent of the storage directory.
 
 ## Project layout
 

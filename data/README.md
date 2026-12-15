@@ -10,3 +10,4 @@ This directory is reserved for **local** data files. The original poker workbook
 
 ## Notes
 - `.gitignore` is configured to ignore files under `data/` by default, with narrow exceptions for documentation/placeholders.
+- Default local storage base is this `data/` directory. You may export `POKER_DATA_DIR` (preferred, absolute path recommended) to use another local/private base directory; `POKER_INTELLIGENCE_DATA_DIR` is accepted as a legacy fallback (`POKER_DATA_DIR` wins). The same runtime structure is created under the selected base (`local/warehouse/...`, `processed/cash_game/...`). `.env.example` is a template only and is not loaded automatically. Never point storage at shared/public locations.
