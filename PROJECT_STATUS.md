@@ -1,10 +1,9 @@
 # Project Status
 
-**Snapshot date:** 2026-12-13
+**Snapshot date:** 2026-12-14
 **Current branch:** `feat/data-contracts`
-**Current HEAD:** `3a7d3961a8ecc2d1de1608347def9eb7cdfe4069`
-**Current phase:** Phase 3B implemented and tested locally but not committed;
-Phase 3C is next and not implemented.
+**Current HEAD:** `2612480da57d8ff8e3b2e3df174ac0772e5789e8` (`Complete Phase 3B catalog integrity and versioning`)
+**Current phase:** Phases 1-3B are committed. Phase 3C is implemented and tested locally but **not committed**. No Phase 3C code has been staged, committed, or pushed.
 
 This document records what is actually implemented in the repository. It is not
 a plan. For intended work, see `ROADMAP.md`; for architectural decisions, see
@@ -15,49 +14,19 @@ a plan. For intended work, see `ROADMAP.md`; for architectural decisions, see
 | Item | Observed state |
 | --- | --- |
 | Branch | `feat/data-contracts` |
-| HEAD commit | `3a7d3961a8ecc2d1de1608347def9eb7cdfe4069` |
-| HEAD short hash | `3a7d396` |
-| HEAD subject | `Add project documentation and AI agent configuration` |
+| HEAD commit | `2612480da57d8ff8e3b2e3df174ac0772e5789e8` |
+| HEAD short hash | `2612480` |
+| HEAD subject | `Complete Phase 3B catalog integrity and versioning` |
 | HEAD author | Sameer Shankar |
-| HEAD date | Sat Dec 12 20:53:50 2026 -0700 |
+| HEAD date | Sun Dec 13 01:39:12 2026 -0700 |
 | Configured remote | None |
 | Staged changes | None |
-| Modified tracked files | 13 (listed below) |
-| Untracked files (pre-existing) | `opencode_session_handoff.txt`, `phase2_ingestion_work_summary.txt` |
-| Untracked files (Phase 3B) | 9 new source/test modules (listed below) |
-| Working tree classification | Dirty because of the uncommitted Phase 3B implementation and pre-existing untracked handoffs |
+| Modified tracked files | see `git status --short` (documentation updates and Phase 3C public exports in `src/poker_intelligence/ingestion/__init__.py`; Phase 3B code is committed) |
+| Untracked files (pre-existing, do not touch) | `opencode_session_handoff.txt`, `phase2_ingestion_work_summary.txt` |
+| Untracked files (Phase 3C) | `src/poker_intelligence/ingestion/orchestration.py`, `src/poker_intelligence/storage/ingestion_lock.py`, `tests/test_ingestion_lock.py`, `tests/test_ingestion_orchestration.py`, `tests/test_stale_run_recovery.py` |
+| Working tree classification | Dirty because of uncommitted Phase 3C implementation/doc work and two pre-existing untracked handoffs |
 
-Modified tracked files:
-
-```text
-DECISIONS.md
-PROJECT_STATUS.md
-ROADMAP.md
-src/poker_intelligence/ingestion/__init__.py
-src/poker_intelligence/ingestion/excel_reader.py
-src/poker_intelligence/ingestion/normalizer.py
-src/poker_intelligence/storage/__init__.py
-src/poker_intelligence/storage/duckdb_catalog.py
-src/poker_intelligence/storage/parquet_store.py
-src/poker_intelligence/storage/paths.py
-tests/test_excel_ingestion.py
-tests/test_storage_duckdb_catalog.py
-tests/test_storage_parquet.py
-```
-
-Untracked Phase 3B files:
-
-```text
-src/poker_intelligence/error_types.py
-src/poker_intelligence/hashing.py
-src/poker_intelligence/versioning.py
-src/poker_intelligence/storage/snapshot_verification.py
-tests/test_hashing.py
-tests/test_storage_catalog_lifecycle.py
-tests/test_storage_catalog_migrations.py
-tests/test_storage_snapshot_verification.py
-tests/test_versioning.py
-```
+Run `git status --short` for the live working tree. The two pre-existing handoff files must remain untouched.
 
 The two pre-existing untracked files are handoff/work-summary records and must be
 preserved. Nothing was staged, committed, or pushed. Run `git status --short` for
@@ -66,6 +35,7 @@ the live state.
 ### Commit history at this snapshot
 
 ```text
+2612480 Complete Phase 3B catalog integrity and versioning
 3a7d396 Add project documentation and AI agent configuration
 857a9cd Add DuckDB and Parquet storage foundation
 dd1ff89 Implement Excel ingestion pipeline
@@ -161,12 +131,11 @@ during ingestion, compute source fingerprints or run counts in a pipeline,
 select a "current" snapshot, or implement analytics, machine learning, APIs, or
 dashboards.
 
-## 3. Locally implemented Phase 3B (uncommitted)
+## 3. Phase 3B — Metadata, identity, and catalog integrity (committed)
 
-**Status:** implemented and tested in the working tree; not committed. Phase 3B
-does not orchestrate ingestion end to end.
+**Status:** committed at `2612480`.
 
-Delivered:
+Delivered (selected):
 
 - Independent version identities in `versioning.py`:
   - `PIPELINE_NAME = "cash_game_excel"`;
@@ -227,12 +196,30 @@ Delivered:
 - Synthetic tests for migrations and preservation, lifecycle, versions, hashing,
   byte parsing, duplicate rejection, and snapshot verification.
 
-**Explicit Phase 3B boundary:** no inter-process lock, no public
-`ingest_workbook()`/`reprocess_workbook()` entry points, no public recovery API
-or automatic recovery, no verified latest-snapshot selection, and no analytics,
-machine learning, APIs, or dashboards.
+**Phase 3B boundary:** Phase 3B delivered metadata/lifecycle primitives but not end-to-end orchestration. Phase 3C (below) adds orchestration on top of these primitives.
 
-## 4. Implemented architecture
+## 4. Locally implemented Phase 3C (uncommitted)
+
+**Status:** implemented and tested in the working tree; **not committed**.
+
+Public APIs (exported from `poker_intelligence.ingestion`):
+- `ingest_workbook(source_path, *, storage_paths=None, lock_timeout_seconds=60.0) -> IngestionResult` — idempotent ingest. Reads source bytes once, hashes exact bytes (SHA-256), parses those same bytes, reuses a verified successful run only when the full identity matches and the snapshot verifies with matching counts; otherwise registers a new run and writes/verifies/finalizes a new immutable snapshot.
+- `reprocess_workbook(source_path, *, storage_paths=None, lock_timeout_seconds=60.0) -> IngestionResult` — explicit bypass of successful-run reuse; always creates a new run.
+- `recover_stale_runs(*, cutoff, storage_paths=None, lock_timeout_seconds=60.0) -> list[UUID]` — explicit only. Requires timezone-aware UTC cutoff; marks only `started` runs with `started_at_utc < cutoff` as failed with controlled error `interrupted_run`; lock-protected; short catalog transaction; returns sorted run UUIDs.
+- `find_latest_valid_snapshot(*, storage_paths=None, lock_timeout_seconds=60.0) -> LatestValidSnapshot | None` — selects newest verified succeeded snapshot by `completed_at_utc DESC NULLS LAST, started_at_utc DESC, run_id ASC`; skips invalid/unsafe/missing/count-mismatched candidates without mutating history.
+
+Important semantics:
+- Global advisory POSIX `fcntl.flock` on `data/local/warehouse/ingestion.lock` (configurable timeout, monotonic deadline, ~50ms poll, no unlink). Lock covers lookup/registration/parse/write/verify/finalization and recovery/latest-snapshot selection.
+- No DuckDB transaction is held across parsing, Parquet writing, or snapshot verification.
+- `IngestionResult` is frozen/slotted and privacy-safe (`status`, `run_id`, `reused`, `error_type`, aggregate counts only). No raw exception messages, tracebacks, private paths, player names, monetary values, or workbook formulas are exposed/persisted.
+- Failures before run registration return `run_id=None` and create no catalog row. Failures after registration are best-effort marked failed with controlled error types.
+- Orphan snapshots (e.g. write succeeded but catalog finalization failed) are left untouched; never promoted/deleted/reconciled automatically.
+- Stale-run recovery never runs automatically. Latest-snapshot selection never mutates catalog rows or deletes snapshots.
+- `ingest_cash_game_workbook()` remains unchanged (parse/normalize only).
+
+Verified quality gate (local, 2026-12-14): `uv run ruff check .` pass; `uv run ruff format --check .` pass; `uv run mypy src tests` pass; `uv run pytest -q` pass (302 passed); `git diff --check` pass.
+
+## 5. Implemented architecture
 
 ```text
 src/poker_intelligence/
@@ -246,25 +233,20 @@ src/poker_intelligence/
     errors.py                 Typed ingestion exceptions
     excel_reader.py           Path/byte worksheet I/O; formula rejection
     normalizer.py             Wide-to-normalized conversion and validation
-    pipeline.py               ingest_cash_game_workbook() composition
+    pipeline.py               ingest_cash_game_workbook() parse-only composition
+    orchestration.py          Phase 3C ingest/reprocess/recover/latest-snapshot (local, uncommitted)
   storage/
     __init__.py               Public storage exports
     paths.py                  Storage path conventions and directory creation
     parquet_store.py          Immutable Parquet snapshot read/write
     duckdb_catalog.py         Catalog migrations, lifecycle, and lookups
     snapshot_verification.py  Snapshot uniqueness and count verification
+    ingestion_lock.py         Phase 3C global POSIX flock (local, uncommitted)
 tests/
-  test_cash_game_player_result.py
-  test_excel_ingestion.py
-  test_hashing.py
-  test_smoke.py
-  test_storage_catalog_lifecycle.py
-  test_storage_catalog_migrations.py
-  test_storage_duckdb_catalog.py
-  test_storage_parquet.py
-  test_storage_paths.py
-  test_storage_snapshot_verification.py
-  test_versioning.py
+  ...                         model/ingestion/storage tests (synthetic only)
+  test_ingestion_lock.py      Phase 3C lock tests (local, uncommitted)
+  test_ingestion_orchestration.py  Phase 3C orchestration tests (local, uncommitted)
+  test_stale_run_recovery.py  Phase 3C recovery tests (local, uncommitted)
 ```
 
 ### Canonical model
@@ -302,18 +284,13 @@ collection-level uniqueness.
 
 Do not describe any of the following as complete:
 
-- Phase 3C ingestion-to-storage orchestration.
-- An inter-process ingestion lock.
-- Public `ingest_workbook()` or `reprocess_workbook()` entry points.
-- Automatic idempotent reuse of a previously verified snapshot.
-- A public stale-run recovery API, automatic stale-run recovery, or a recovery
-  schedule.
-- Verified latest-successful-snapshot selection for downstream analytics.
+- Automatic stale-run recovery or a recovery schedule (recovery is explicit/manual only).
+- Automatic orphan-snapshot reconciliation/deletion or a mutable global "current snapshot" pointer.
 - Session-level, player-level, or bankroll analytics.
 - Statistical analysis, variance/confidence calculations, or risk modeling.
 - Machine learning or predictive modeling.
 - Visualizations, dashboards, notebooks, or reports.
-- APIs, services, or a real CLI beyond the placeholder `main()`.
+- Web APIs/services, dashboards, or a real CLI beyond the placeholder `main()`.
 - Public synthetic dataset generation or publication.
 - GitHub repository publication, Medium article, or LinkedIn presentation.
 - Chart sheet rejection (known open question; only worksheets are counted).
@@ -321,7 +298,7 @@ Do not describe any of the following as complete:
 - End-to-end testing or configuration of the GitHub Copilot custom agent and
   prompt files. **Copilot has not yet been tested.**
 
-## 6. Quality status (verified 2026-12-13)
+## 6. Quality status (verified locally 2026-12-14)
 
 Commands run from the repository root:
 
@@ -330,6 +307,7 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy src tests
 uv run pytest -q
+git diff --check
 ```
 
 Results:
@@ -337,37 +315,17 @@ Results:
 | Check | Result |
 | --- | --- |
 | Ruff lint | All checks passed |
-| Ruff format | 38 files already formatted |
-| Mypy | Success: no issues found in 27 source files |
-| Pytest | 247 passed |
+| Ruff format | 43 files already formatted |
+| Mypy | Success: no issues found in 32 source files |
+| Pytest | 302 passed |
+| git diff --check | No output (pass) |
 
-The Ruff format count includes documentation and configuration files; the pytest
-and mypy counts describe the Python code. Re-run the commands after any future
-change.
+Phase 3C work is locally implemented and verified by these checks, but it is not committed.
 
-CI (`.github/workflows/ci.yml`) runs the same four gates on push to `main` and on
-pull requests, using Python 3.12 and `uv`.
+## 7. Next intended phase
 
-## 7. Next intended phase: 3C
-
-Phase 3C is the next intended phase and is **not implemented**. Its scope must be
-confirmed through the planning process before coding. Based on the implemented
-Phase 3B primitives and approved plan, the focus is:
-
-- an inter-process ingestion lock with a bounded, configurable timeout;
-- public `ingest_workbook()` and `reprocess_workbook()` entry points;
-- idempotent reuse only after snapshot and catalog-count verification;
-- registration, snapshot write, verification, and finalization in a defined
-  order, with success reported only after finalization;
-- controlled failure marking for registered runs, and no catalog row for
-  failures before registration;
-- a public, lock-protected, caller-supplied, timezone-aware stale-run recovery
-  API that never runs automatically during normal ingestion;
-- verified latest-successful-snapshot selection for downstream analytics;
-- end-to-end tests using synthetic workbooks only.
-
-This is a proposed scope, not a completed feature. It must not be started without
-an approved implementation plan.
+Phase 4 — analytical core — is the next intended phase after review/commit of
+the local Phase 3B/3C work. It is **not implemented**.
 
 ## 8. Documentation and agent context
 

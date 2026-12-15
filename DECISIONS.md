@@ -5,7 +5,7 @@ Each decision is supported by source code, tests, configuration, or existing
 documentation. Do not add speculative decisions or invent rationale. A new
 decision should be added only after it is implemented or explicitly approved.
 
-**Last reviewed:** 2026-12-13
+**Last reviewed:** 2026-12-14
 
 ## D-001 — One canonical application record: `CashGamePlayerResult`
 
@@ -393,25 +393,66 @@ escape tests in `tests/test_storage_catalog_lifecycle.py`.
 
 ## D-023 — Stale-run recovery transition is deferred to Phase 3C
 
-**Status:** Accepted
+**Status:** Accepted (Phase 3B scope); public API implemented locally in Phase 3C (uncommitted, see D-024)
 
 **Decision:** Phase 3B keeps read-only stale-`started` candidate retrieval
 (`find_stale_started_runs`) but does not expose a public recovery transition from
 `poker_intelligence.storage`. A low-level transition remains in
-`duckdb_catalog.py` for Phase 3C to reuse, but it is not part of the package's
-public API. It validates that the completion time does not precede the start of
-any affected run and converts DuckDB errors and expected filesystem failures
-(such as a missing catalog parent directory, contained inside the private
-operation only) to a generic, privacy-safe `CatalogError` with the original
-error suppressed.
+`duckdb_catalog.py` (`_recover_stale_started_runs`) for Phase 3C to reuse; it is
+not part of the package's public API. It validates that the completion time does
+not precede the start of any affected run and converts DuckDB errors and expected
+filesystem failures (such as a missing catalog parent directory, contained inside
+the private operation only) to a generic, privacy-safe `CatalogError` with the
+original error suppressed.
 
-The public recovery API, its cutoff policy, and its interaction with the global
-ingestion lock belong to Phase 3C. Phase 3B does not implement locking, scheduling,
-or automatic recovery.
+Phase 3C implements the public, lock-protected recovery API on top of this helper
+(`recover_stale_runs()` in `poker_intelligence.ingestion.orchestration`, exported
+from `poker_intelligence.ingestion`). Phase 3B did not implement locking,
+scheduling, or automatic recovery; Phase 3C keeps recovery explicit/manual.
 
 **Rationale / evidence:** `storage/__init__.py` exports;
-`find_stale_started_runs` and the low-level transition in `duckdb_catalog.py`;
-recovery-boundary, completion-ordering, simulated
-BEGIN/SELECT/UPDATE/COMMIT/ROLLBACK failure-containment, missing-parent
-conversion, and non-export tests in
-`tests/test_storage_catalog_lifecycle.py`.
+`find_stale_started_runs` and `_recover_stale_started_runs` in `duckdb_catalog.py`;
+Phase 3C `recover_stale_runs()` in `ingestion/orchestration.py`; recovery and
+lifecycle tests in `tests/test_storage_catalog_lifecycle.py` and
+`tests/test_stale_run_recovery.py`.
+
+## D-024 — Phase 3C orchestration is lock-protected, idempotent, and privacy-safe
+
+**Status:** Implemented locally (uncommitted)
+
+**Decision:** Phase 3C adds end-to-end ingestion orchestration without changing
+the Phase 2 parse-only contract (`ingest_cash_game_workbook()` remains unchanged).
+
+- **Locking:** a global advisory POSIX `fcntl.flock` protects ingestion/recovery
+  operations via `data/local/warehouse/ingestion.lock` (configurable timeout,
+  default 60s; monotonic deadline; ~50ms poll; warehouse dir created as needed;
+  no unlink). Cleanup suppresses unlock/close errors without masking body
+  exceptions; closing the descriptor releases the OS lock. Scope is cooperating
+  processes only (POSIX).
+- **Exact-byte identity:** source workbook bytes are read once; SHA-256 is
+  computed over those exact bytes; parsing uses the same bytes via
+  `read_worksheet_bytes(payload)`. Idempotency identity is
+  `(pipeline_name, pipeline_version, canonical_schema_version, source_sha256)`.
+- **Public API:** `ingest_workbook()` (idempotent), `reprocess_workbook()`
+  (explicit new run), `recover_stale_runs()` (explicit, UTC cutoff, lock-protected,
+  no auto-run), and `find_latest_valid_snapshot()` (verified selection only).
+- **Lifecycle:** lock -> init/catalog lookup -> (reuse check) -> register started
+  run -> parse/normalize -> atomic Parquet write -> verify snapshot + counts ->
+  mark succeeded. No DuckDB transaction is held across parse/write/verify.
+- **Reuse/selection:** successful reuse and latest-snapshot selection require
+  independent snapshot verification and catalog-count equality; unsafe
+  paths/symlink escapes/invalid candidates are skipped without mutating history.
+- **Failure/orphans:** pre-registration failures return `run_id=None` and no
+  catalog row. Post-registration failures are best-effort marked failed with
+  controlled error types. If a snapshot was written but catalog finalization
+  fails, the operation is reported as failed and the orphan snapshot is left
+  untouched (never promoted/deleted/reconciled automatically).
+- **Privacy:** public results/catalog metadata expose only controlled fields
+  (UUID/status/reused/error type/counts). No raw exception messages, tracebacks,
+  private paths, player names, monetary values, or workbook formulas are exposed.
+
+**Rationale / evidence:** `storage/ingestion_lock.py`,
+`ingestion/orchestration.py`, `ingestion/__init__.py`,
+`tests/test_ingestion_lock.py`, `tests/test_ingestion_orchestration.py`,
+`tests/test_stale_run_recovery.py`; verified by local quality gates (ruff,
+format check, mypy, pytest, git diff --check).

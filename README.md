@@ -4,7 +4,8 @@ Foundation repository for a professional-grade poker analytics and AI engineerin
 
 ## Status
 
-This repository is in the **foundation + ingestion** stage. The canonical data model and the first Excel ingestion pipeline are implemented. Storage, analytics, machine learning, APIs, and dashboards are not implemented yet.
+This repository is in the **foundation + ingestion + local storage/orchestration** stage.
+Phases 1-3B are committed. Phase 3C is implemented and tested locally but **not committed**. Analytics, machine learning, APIs, and dashboards are not implemented.
 
 ## Principles
 
@@ -93,14 +94,44 @@ Validation/assumptions:
 
 ## Excel ingestion (Phase 2)
 
-The first ingestion pipeline reads a caller-provided local workbook and produces
-validated `CashGamePlayerResult` records.
+The parse-only ingestion pipeline reads a caller-provided local workbook and produces
+validated `CashGamePlayerResult` records. It does not write snapshots or catalog rows.
 
 ```python
 from poker_intelligence.ingestion import ingest_cash_game_workbook
 
 records = ingest_cash_game_workbook("/path/to/local/workbook.xlsx")
 ```
+
+## Orchestrated ingestion (Phase 3C, implemented locally / uncommitted)
+
+Phase 3C adds storage-aware orchestration over the same parsing/normalization rules.
+Use synthetic fixtures for tests/examples; never use the private workbook.
+
+```python
+from poker_intelligence.ingestion import (
+    find_latest_valid_snapshot,
+    ingest_workbook,
+    recover_stale_runs,
+    reprocess_workbook,
+)
+
+result = ingest_workbook("/path/to/local/workbook.xlsx")
+# result is privacy-safe: status/run_id/reused/error_type/counts only
+
+reprocessed = reprocess_workbook("/path/to/local/workbook.xlsx")  # explicit new run
+latest = find_latest_valid_snapshot()  # verified snapshot only, or None
+# recover_stale_runs(cutoff=...) is explicit/manual only (UTC cutoff required)
+```
+
+Semantics (important):
+- `ingest_workbook()` hashes the exact source bytes and parses those same bytes.
+- Idempotent reuse requires full identity match (`pipeline_name`, `pipeline_version`, canonical schema version, source SHA-256) **and** independent snapshot/count verification.
+- `reprocess_workbook()` bypasses reuse and creates a new run.
+- A global advisory POSIX lock (`data/local/warehouse/ingestion.lock`) protects ingest/recovery/selection; lock timeout is configurable (default 60s).
+- Failures before run registration return `run_id=None` with no catalog row. Post-registration failures are best-effort marked failed with controlled error types.
+- Orphan snapshots are left untouched; no automatic stale-run recovery; no automatic snapshot reconciliation/deletion.
+- Public results/errors are privacy-safe (no raw exception text, private paths, player names, monetary values, or formulas).
 
 ### Expected workbook layout
 

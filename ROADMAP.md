@@ -16,8 +16,7 @@ Platform. It is a planning document, not a statement of completed work.
 ## Phase plan provenance
 
 Phases 1, 2, and 3A are evidenced by committed Git history (see
-`PROJECT_STATUS.md`). Phase 3B is implemented and tested locally but is not yet
-committed. Phase 3C is the next intended phase. The phase sequence through Phase
+`PROJECT_STATUS.md`). Phase 3B is committed. Phase 3C is implemented locally (uncommitted); Phase 4 planning is next after review/commit. The phase sequence through Phase
 10 below is the project's working long-term plan; detailed scope for Phases 4–10
 has not been committed to the repository and must be confirmed in a written plan
 before implementation. Nothing is complete unless it is marked **Complete**.
@@ -66,78 +65,36 @@ snapshot, or add analytics, machine learning, APIs, or dashboards.
 
 ## Locally implemented work (uncommitted)
 
-### Phase 3B — Metadata, identity, and catalog integrity — Implemented locally
+### Phase 3B — Metadata, identity, and catalog integrity — Complete
 
-**Status:** implemented and tested in the working tree; not yet committed.
-Phase 3B does not orchestrate ingestion end to end.
+**Status:** committed (`2612480`).
 
 Delivered:
 
-- Independent version identities for the pipeline name, pipeline behavior, the
-  canonical schema, and the catalog schema.
-- A frozen idempotency identity built from pipeline name, pipeline version,
-  canonical schema version, and the source SHA-256.
-- Exact-byte workbook parsing: `read_worksheet()` reads the file once and
-  delegates to `read_worksheet_bytes()`, so callers can hash and parse the same
-  immutable bytes.
-- Duplicate exact session-date headers rejected during normalization.
-- Duplicate `(player, session_date)` records rejected by the Parquet writer
-  before any temporary file is created.
-- Additive, versioned catalog migrations:
-  - existing Phase 3A catalogs are verified against columns, the exact primary
-    key, and CHECK constraints normalized outside string literals (literal
-    contents preserved verbatim) before a recorded migration
-    version is trusted;
-  - migration history must be contiguous and no newer than the supported
-    catalog version;
-  - index definitions are verified, and the idempotency index has a versioned
-    name so an older colliding name cannot mask a missing definition;
-  - migrations are idempotent and safe to resume after partial failure;
-  - existing ingestion history is never dropped or recreated;
-  - DuckDB 2.0.1 does not roll back DDL, so no migration relies on
-    transactional DDL rollback.
-- Catalog lifecycle operations: register `started`, transition to `succeeded`
-  or `failed`, controlled error types, reusable-candidate lookup, successful
-  candidate ordering, stale-`started` candidate lookup strictly before a
-  caller-supplied cutoff, and safe resolution of relative catalog dataset paths
-  inside the configured data directory. A low-level stale-run transition
-  remains in the catalog module for Phase 3C but is not exported from
-  `poker_intelligence.storage`; it converts DuckDB and expected filesystem
-  failures during recovery to a privacy-safe `CatalogError`.
-- Snapshot verification: exact schema, types, nulls, currency, canonical record
-  validation, unique `(player, session_date)` pairs, and independently
-  calculated record/player/session counts.
-- Synthetic tests for migrations, lifecycle, identity, hashing, byte parsing,
-  duplicate rejection, and snapshot verification.
+- Independent version identities (pipeline name/version, canonical schema version, catalog schema version) and frozen idempotency identity from exact source bytes.
+- Exact-byte workbook parsing (`read_worksheet_bytes`) and SHA-256 identity support.
+- Duplicate exact session-date header rejection and duplicate `(player, session_date)` snapshot rejection.
+- Additive/resumable catalog migrations with schema/index verification; no history drop/recreate.
+- Catalog lifecycle primitives (started/succeeded/failed, controlled error types, candidate lookups, safe dataset-path resolution) and snapshot verification (schema/records/uniqueness/counts).
+- Synthetic tests for migrations, lifecycle, identity/hashing/byte parsing, duplicate rejection, and verification.
 
-**Explicit boundary:** Phase 3B does not add an inter-process lock, public
-`ingest_workbook()`/`reprocess_workbook()` entry points, a public or automatic
-stale-run recovery API, verified latest-snapshot selection, analytics, machine
-learning, APIs, or dashboards.
+**Boundary:** Phase 3B did not provide end-to-end orchestration, locking, or public ingest/reprocess/recovery/latest-snapshot APIs.
 
-## Upcoming work
+### Phase 3C — Ingestion orchestration and run lifecycle — Implemented locally
 
-### Phase 3C — Ingestion orchestration and run lifecycle — Next
+**Status:** implemented and tested in the working tree; not yet committed.
 
-**Status: not implemented.** Intended focus, subject to an approved plan:
+Delivered:
 
-- An inter-process ingestion lock with a bounded, configurable timeout.
+- Global advisory POSIX `fcntl` ingestion lock with bounded configurable timeout (default 60s), monotonic deadline, ~50ms polling, no lock-file unlink; lock held across the ingestion lifecycle.
 - Public `ingest_workbook()` and `reprocess_workbook()` entry points.
-- Idempotent reuse of an existing successful run only after the snapshot and
-  catalog counts are independently verified.
-- Registration of a new run, snapshot write, verification, and catalog
-  finalization in a defined order; success is never reported before
-  finalization.
-- Controlled failure marking for runs that were registered; failures before
-  registration return no run ID and create no catalog row.
-- A public, lock-protected, caller-supplied, timezone-aware stale-run recovery
-  API that never runs automatically during normal ingestion.
-- Verified latest-successful-snapshot selection for downstream analytics, with
-  orphan or invalid snapshots left untouched and never auto-deleted.
-- End-to-end tests using synthetic workbooks only.
+- Exact-byte source read/hash/parse identity; idempotent reuse only after full identity match and independent snapshot/count verification.
+- Run registration, parse/normalize, atomic Parquet write, verification, and catalog finalization in order; success reported only after finalization.
+- Controlled failure classification/marking; failures before registration return no run ID/no catalog row; orphan snapshots left untouched.
+- Public `recover_stale_runs(*, cutoff)` (explicit, UTC cutoff, lock-protected, short transaction, no auto-run) and `find_latest_valid_snapshot()` (verified, safe-path, no mutation/deletion).
+- Synthetic end-to-end/concurrency/recovery/selection tests.
 
-Explicitly out of scope for Phase 3C unless separately approved: analytics,
-statistics, machine learning, dashboards, APIs, public datasets, and publication.
+**Boundary:** No analytics/statistics/ML, no APIs/dashboards/UI, no public dataset/publication, no automatic stale-run recovery, no orphan reconciliation.
 
 ### Phase 4 — Analytical core — Planned
 
