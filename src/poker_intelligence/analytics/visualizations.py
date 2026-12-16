@@ -20,7 +20,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.ticker import PercentFormatter
+from matplotlib.ticker import MaxNLocator, PercentFormatter
 
 from poker_intelligence.analytics.descriptive import (
     DescriptiveAnalysis,
@@ -107,8 +107,18 @@ def write_descriptive_figures(
     }
 
     with plt.rc_context(cast(Any, _STYLE)):
-        _save_figure(_monthly_activity_figure(analysis), paths["monthly_activity.png"], dpi)
-        _save_figure(_monthly_outcomes_figure(analysis), paths["monthly_outcomes.png"], dpi)
+        _save_figure(
+            _monthly_activity_figure(analysis),
+            paths["monthly_activity.png"],
+            dpi,
+            bbox_inches="tight",
+        )
+        _save_figure(
+            _monthly_outcomes_figure(analysis),
+            paths["monthly_outcomes.png"],
+            dpi,
+            bbox_inches="tight",
+        )
         _save_figure(_player_totals_figure(analysis), paths["player_total_results.png"], dpi)
 
         average_figure, average_rect = _player_average_figure(analysis)
@@ -156,9 +166,19 @@ def _run_directory_name(run_id: UUID | str) -> str:
     return f"run_id={parsed}"
 
 
-def _save_figure(figure: Figure, path: Path, dpi: int, *, rect: LayoutRect | None = None) -> None:
-    figure.tight_layout(rect=rect)
-    figure.savefig(path, dpi=dpi, format="png", metadata=_SAVEFIG_METADATA)
+def _save_figure(
+    figure: Figure,
+    path: Path,
+    dpi: int,
+    *,
+    rect: LayoutRect | None = None,
+    bbox_inches: str | None = None,
+) -> None:
+    if rect is not None:
+        figure.tight_layout(rect=rect)
+    else:
+        figure.tight_layout()
+    figure.savefig(path, dpi=dpi, format="png", metadata=_SAVEFIG_METADATA, bbox_inches=bbox_inches)
     plt.close(figure)
 
 
@@ -217,7 +237,7 @@ def _prepare_axes(axes: Axes, *, title: str, xlabel: str, ylabel: str) -> None:
 
 def _monthly_activity_figure(analysis: DescriptiveAnalysis) -> Figure:
     rows = _monthly_rows(analysis)
-    figure, axes = plt.subplots(figsize=(10, 5))
+    figure, axes = plt.subplots(figsize=(14, 5))
     _prepare_axes(
         axes,
         title="Monthly activity",
@@ -247,14 +267,16 @@ def _monthly_activity_figure(analysis: DescriptiveAnalysis) -> Figure:
         label="Player-session observations",
         color=_OBSERVATIONS_COLOR,
     )
-    axes.set_xticks(positions, _monthly_labels(rows), rotation=45, ha="right")
-    axes.legend(loc="upper left")
+    axes.set_xticks(
+        positions, _monthly_labels(rows), rotation=45, ha="right", rotation_mode="anchor"
+    )
+    axes.legend(loc="upper left", bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, frameon=False)
     return figure
 
 
 def _monthly_outcomes_figure(analysis: DescriptiveAnalysis) -> Figure:
     rows = _monthly_rows(analysis)
-    figure, axes = plt.subplots(figsize=(10, 5))
+    figure, axes = plt.subplots(figsize=(14, 5))
     _prepare_axes(
         axes,
         title="Monthly player-session outcomes",
@@ -290,8 +312,10 @@ def _monthly_outcomes_figure(analysis: DescriptiveAnalysis) -> Figure:
 
     axes.set_ylim(0, 1)
     axes.yaxis.set_major_formatter(PercentFormatter(xmax=1))
-    axes.set_xticks(positions, _monthly_labels(rows), rotation=45, ha="right")
-    axes.legend(loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.02))
+    axes.set_xticks(
+        positions, _monthly_labels(rows), rotation=45, ha="right", rotation_mode="anchor"
+    )
+    axes.legend(loc="upper left", bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, frameon=False)
     return figure
 
 
@@ -332,6 +356,23 @@ def _player_totals_figure(analysis: DescriptiveAnalysis) -> Figure:
     return figure
 
 
+def _configure_scatter_x_axis(axes: Axes, x_values: list[int]) -> None:
+    """Configure x-axis for scatter plots with integer attendance ticks."""
+    if not x_values:
+        return
+    x_min, x_max = min(x_values), max(x_values)
+    axes.set_xlim(x_min - 0.5, x_max + 0.5)
+    # Use MaxNLocator but ensure integer ticks by constraining to integer steps
+    # When range is very narrow, explicitly set integer ticks
+    if x_min == x_max:
+        # Single value - just show that integer
+        axes.set_xticks([x_min])
+    else:
+        axes.xaxis.set_major_locator(
+            MaxNLocator(nbins=8, integer=True, min_n_ticks=3, steps=[1, 2, 5, 10])
+        )
+
+
 def _player_average_figure(
     analysis: DescriptiveAnalysis,
 ) -> tuple[Figure, LayoutRect | None]:
@@ -358,7 +399,7 @@ def _player_average_figure(
     y_values = [point[1] for point in points]
     axes.scatter(x_values, y_values, s=70, alpha=0.82, edgecolor="white", zorder=3)
     rect = _annotate_points(axes, points)
-    axes.set_xticks(sorted(set(x_values)))
+    _configure_scatter_x_axis(axes, x_values)
     _sample_note(axes, "Players with different sample sizes are shown together.")
     return figure, rect
 
@@ -399,7 +440,7 @@ def _player_win_rate_figure(
     y_values = [point[1] for point in points]
     axes.scatter(x_values, y_values, s=70, alpha=0.82, edgecolor="white", zorder=3)
     rect = _annotate_points(axes, points)
-    axes.set_xticks(sorted(set(x_values)))
+    _configure_scatter_x_axis(axes, x_values)
     axes.set_ylim(-2, 102)
     axes.yaxis.set_major_formatter(PercentFormatter(xmax=100))
     _sample_note(axes, "Small-sample rates are less stable; points are observed outcomes.")
@@ -415,8 +456,10 @@ def _annotate_points(
             axes.annotate(
                 label,
                 (x_value, y_value),
+                xytext=(0, 10),
+                textcoords="offset points",
                 ha="center",
-                va="center",
+                va="bottom",
                 fontsize=7,
                 zorder=4,
                 bbox={
@@ -425,6 +468,14 @@ def _annotate_points(
                     "edgecolor": "#555555",
                     "linewidth": 0.6,
                     "alpha": 0.92,
+                },
+                arrowprops={
+                    "arrowstyle": "-",
+                    "color": "#555555",
+                    "linewidth": 0.5,
+                    "alpha": 0.6,
+                    "shrinkA": 0,
+                    "shrinkB": 2,
                 },
             )
         _point_key(axes, points)
