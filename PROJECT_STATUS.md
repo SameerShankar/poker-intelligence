@@ -1,6 +1,6 @@
 # Project Status
 
-**Snapshot date:** 2026-12-15
+**Snapshot date:** 2026-12-16
 **Current branch:** `feat/data-contracts`
 **Current HEAD:** `6b40d1c409a0bbba1f70bb97dd80f61d0f176844` (`Add player statistical uncertainty reporting`)
 **Current phase:** Phases 1-3C, descriptive analytics, and statistical inference Stages 4A.1, 4A.2, and 4B.1 are committed. Stage 4B.2 session-group bootstrap (4B.2a), session-group reporting (4B.2b), and the 4B.2b validation-hardening patch are implemented and tested locally but **not committed**. Nothing is staged, committed, or pushed beyond HEAD `6b40d1c`.
@@ -23,7 +23,8 @@ a plan. For intended work, see `ROADMAP.md`; for architectural decisions, see
 | Staged changes | None |
 | Modified tracked files | `src/poker_intelligence/statistics/__init__.py`, `src/poker_intelligence/statistics/bootstrap.py` (Stage 4B.2a group bootstrap and 4B.2b reporting exports, uncommitted) |
 | Untracked files (Stage 4B.2) | `src/poker_intelligence/statistics/group_reporting.py`, `tests/test_statistics_group_bootstrap.py`, `tests/test_statistics_group_reporting.py` |
-| Working tree classification | Dirty because of uncommitted Stage 4B.2a/4B.2b implementation, hardening patch, and these documentation updates |
+| Untracked files (synthetic sample) | `scripts/generate_synthetic_sample.py`, `tests/test_synthetic_sample.py` (`data/sample/*` and `figures/descriptive/*.png` are Git-ignored/untracked data artifacts, not committed) |
+| Working tree classification | Dirty because of uncommitted Stage 4B.2a/4B.2b implementation, hardening patch, the synthetic sample task, and these documentation updates |
 
 Run `git status --short` for the live working tree. Nothing was staged,
 committed, or pushed beyond HEAD `6b40d1c`.
@@ -422,15 +423,15 @@ Do not describe any of the following as complete:
 - End-to-end testing or configuration of the GitHub Copilot custom agent and
   prompt files. **Copilot has not yet been tested.**
 
-## 6. Quality status (verified locally 2026-12-15)
+## 6. Quality status (verified locally 2026-12-16)
 
 Commands run from the repository root:
 
 ```bash
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy src tests
-uv run pytest -q
+ruff check .
+ruff format --check .
+mypy src tests
+pytest tests/ -q
 git diff --check
 ```
 
@@ -439,23 +440,49 @@ Results:
 | Check | Result |
 | --- | --- |
 | Ruff lint | All checks passed |
-| Ruff format | 61 files already formatted |
-| Mypy | Success: no issues found in 49 source files |
-| Pytest | 445 passed |
+| Ruff format | All files formatted |
+| Mypy | Success: no issues found in 50 source files |
+| Pytest | 467 passed |
 | git diff --check | No output (pass) |
 
 Stages through 4B.1 are committed at HEAD `6b40d1c`. Stage 4B.2a, Stage 4B.2b,
 the validation-hardening patch, and these documentation updates are
 implemented locally, verified by these checks, but not committed.
 
-## 7. Next intended phase
+## 7. Synthetic sample generation (this task)
+
+Completed locally and uncommitted. Delivers public-facing synthetic sample data
+and descriptive figures without accessing any real player data:
+
+- `data/sample/synthetic_cash_game_data.xlsx` — synthetic wide-format workbook
+  (25 fictional players, 26 weekly sessions, fixed seed 42). The workbook and
+  its README are unignored via `.gitignore` exceptions for publication.
+- `scripts/generate_synthetic_sample.py` — deterministic generator that writes
+  the workbook, ingests it via `ingest_cash_game_workbook`, runs
+  `analyze_records`, and writes the five descriptive figures via
+  `write_descriptive_figures` to an isolated private output dir before copying
+  them into `figures/descriptive/`. Never accesses the private workbook or any
+  actual-data warehouse.
+- `data/sample/README.md` — documents synthetic nature, structure, blank vs
+  zero semantics, and regeneration instructions.
+- `tests/test_synthetic_sample.py` — validates ingestion, determinism, and the
+  full synthetic workflow.
+- `figures/descriptive/` — five reproducible PNGs:
+  `monthly_activity.png`, `monthly_outcomes.png`, `player_total_results.png`,
+  `player_average_vs_attendance.png`, `player_win_rate_vs_attendance.png`.
+
+The script works from the repository root; re-running it produces identical
+logical workbook contents and identical analytical results and figures (raw
+XLSX bytes may differ due to openpyxl metadata timestamps).
+
+## 8. Next intended phase
 
 Stage 4B.2 (session-group bootstrap, reporting, and validation hardening) is
 implemented locally and uncommitted; review and commit are the immediate next
 steps. Machine learning, dashboards, APIs, and later phases are **not
 implemented**, and no later phase has been started.
 
-## 8. Documentation and agent context
+## 9. Documentation and agent context
 
 Commit `3a7d396` added the shared agent and project documentation:
 
@@ -474,7 +501,7 @@ Commit `3a7d396` added the shared agent and project documentation:
 The Copilot agent and prompt files are configuration only; they have not been
 tested.
 
-## 9. Known open questions
+## 10. Known open questions
 
 - Should chartsheets be explicitly rejected, or are they acceptable because only
   worksheets are counted?

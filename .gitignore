@@ -17,6 +17,8 @@ data/**
 *.sqlite3
 *.db
 *.duckdb
+!data/sample/README.md
+!data/sample/synthetic_cash_game_data.xlsx
 
 # Python
 __pycache__/
