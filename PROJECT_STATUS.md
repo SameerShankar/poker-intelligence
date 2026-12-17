@@ -2,8 +2,8 @@
 
 **Snapshot date:** 2026-12-16
 **Current branch:** `feat/data-contracts`
-**Current HEAD:** `6b40d1c409a0bbba1f70bb97dd80f61d0f176844` (`Add player statistical uncertainty reporting`)
-**Current phase:** Phases 1-3C, descriptive analytics, and statistical inference Stages 4A.1, 4A.2, and 4B.1 are committed. Stage 4B.2 session-group bootstrap (4B.2a), session-group reporting (4B.2b), and the 4B.2b validation-hardening patch are implemented and tested locally but **not committed**. Nothing is staged, committed, or pushed beyond HEAD `6b40d1c`.
+**Current HEAD:** `ed17de16049c876fa9868313ed900760a8280c26` (`Add reproducible synthetic cash-game sample`)
+**Current phase:** Phases 1-3C, descriptive analytics, statistical inference Stages 4A.1, 4A.2, 4B.1, 4B.2a, and 4B.2b, and the synthetic sample deliverable are all committed. Machine learning, dashboards, APIs, and later phases are not implemented. Nothing is staged, committed, or pushed beyond HEAD `ed17de1`.
 
 This document records what is actually implemented in the repository. It is not
 a plan. For intended work, see `ROADMAP.md`; for architectural decisions, see
@@ -14,24 +14,26 @@ a plan. For intended work, see `ROADMAP.md`; for architectural decisions, see
 | Item | Observed state |
 | --- | --- |
 | Branch | `feat/data-contracts` |
-| HEAD commit | `6b40d1c409a0bbba1f70bb97dd80f61d0f176844` |
-| HEAD short hash | `6b40d1c` |
-| HEAD subject | `Add player statistical uncertainty reporting` |
+| HEAD commit | `ed17de16049c876fa9868313ed900760a8280c26` |
+| HEAD short hash | `ed17de1` |
+| HEAD subject | `Add reproducible synthetic cash-game sample` |
 | HEAD author | Sameer Shankar |
-| HEAD date | Tue Dec 15 14:32:11 2026 -0700 |
+| HEAD date | Wed Dec 16 23:08:53 2026 |
 | Configured remote | None |
 | Staged changes | None |
-| Modified tracked files | `src/poker_intelligence/statistics/__init__.py`, `src/poker_intelligence/statistics/bootstrap.py` (Stage 4B.2a group bootstrap and 4B.2b reporting exports, uncommitted) |
-| Untracked files (Stage 4B.2) | `src/poker_intelligence/statistics/group_reporting.py`, `tests/test_statistics_group_bootstrap.py`, `tests/test_statistics_group_reporting.py` |
-| Untracked files (synthetic sample) | `scripts/generate_synthetic_sample.py`, `tests/test_synthetic_sample.py` (`data/sample/*` and `figures/descriptive/*.png` are Git-ignored/untracked data artifacts, not committed) |
-| Working tree classification | Dirty because of uncommitted Stage 4B.2a/4B.2b implementation, hardening patch, the synthetic sample task, and these documentation updates |
+| Modified tracked files | `DECISIONS.md`, `PROJECT_STATUS.md`, `README.md`, `ROADMAP.md`, `docs/PORTFOLIO_PLAN.md` (documentation reconciliation, unstaged) |
+| Untracked files | None |
+| Working tree classification | Dirty — unstaged documentation corrections |
 
 Run `git status --short` for the live working tree. Nothing was staged,
-committed, or pushed beyond HEAD `6b40d1c`.
+committed, or pushed beyond HEAD `ed17de1`.
 
 ### Commit history at this snapshot
 
 ```text
+ed17de1 Add reproducible synthetic cash-game sample
+d81d513 Improve descriptive visualization readability
+f609b26 Add session-group statistical inference and reporting
 6b40d1c Add player statistical uncertainty reporting
 0e6a813 Add statistical dataset assembly and session-cluster bootstrap
 5e52611 Add descriptive analytics and visualizations
@@ -196,9 +198,9 @@ Delivered (selected):
 
 **Phase 3B boundary:** Phase 3B delivered metadata/lifecycle primitives but not end-to-end orchestration. Phase 3C (below) adds orchestration on top of these primitives.
 
-## 4. Locally implemented Phase 3C (uncommitted)
+## 4. Phase 3C — Ingestion orchestration and run lifecycle (committed)
 
-**Status:** implemented and tested in the working tree; **not committed**.
+**Status:** committed at `312d181`.
 
 Public APIs (exported from `poker_intelligence.ingestion`):
 - `ingest_workbook(source_path, *, storage_paths=None, lock_timeout_seconds=60.0) -> IngestionResult` — idempotent ingest. Reads source bytes once, hashes exact bytes (SHA-256), parses those same bytes, reuses a verified successful run only when the full identity matches and the snapshot verifies with matching counts; otherwise registers a new run and writes/verifies/finalizes a new immutable snapshot.
@@ -215,11 +217,11 @@ Important semantics:
 - Stale-run recovery never runs automatically. Latest-snapshot selection never mutates catalog rows or deletes snapshots.
 - `ingest_cash_game_workbook()` remains unchanged (parse/normalize only).
 
-Verified quality gate (local, 2026-12-14): `uv run ruff check .` pass; `uv run ruff format --check .` pass; `uv run mypy src tests` pass; `uv run pytest -q` pass (302 passed); `git diff --check` pass.
+**Boundary:** No analytics/statistics/ML, no APIs/dashboards/UI, no public dataset/publication, no automatic stale-run recovery, no orphan reconciliation.
 
-## 4A. Locally implemented descriptive analytics (uncommitted)
+## 4A. Descriptive analytics (committed)
 
-**Status:** Stages 1-3 implemented and tested in the working tree; **not committed**.
+**Status:** Stages 1-3 committed at `5e52611`; visualization readability improved at `d81d513`.
 
 - `src/poker_intelligence/analytics/descriptive.py` computes the five
   descriptive-analysis areas from validated canonical records.
@@ -244,12 +246,11 @@ Verified quality gate (local, 2026-12-14): `uv run ruff check .` pass; `uv run r
 ## 4B. Statistical inference (Stages 4A-4B.2)
 
 **Status:** Stages 4A.1 (dataset assembly), 4A.2 (player session-cluster
-bootstrap), and 4B.1 (player uncertainty reporting) are committed at HEAD
-`6b40d1c`. Stage 4B.2a (session-group bootstrap), Stage 4B.2b (session-group
-reporting), and the 4B.2b validation-hardening patch are implemented and
-tested locally but **not committed**.
+bootstrap), 4B.1 (player uncertainty reporting), 4B.2a (session-group bootstrap),
+and 4B.2b (session-group reporting, including validation hardening) are all
+committed at `f609b26`.
 
-### Stage 4B.2a — session-group bootstrap (uncommitted)
+### Stage 4B.2a — session-group bootstrap (committed)
 
 Public API (exported from `poker_intelligence.statistics`):
 
@@ -283,7 +284,7 @@ Bootstrap methodology:
   is true and interval fields are empty); observed values are still reported.
   With fewer than two sessions every replicate would be identical.
 
-### Stage 4B.2b — session-group reporting (uncommitted)
+### Stage 4B.2b — session-group reporting (committed)
 
 Public API (exported from `poker_intelligence.statistics`):
 
@@ -307,7 +308,7 @@ directory:
   is validated before any report generation or filesystem write, and the
   estimates are read as retained — reporting never recalculates them.
 
-### Validation-hardening patch (uncommitted)
+### Validation-hardening patch (committed)
 
 Input validation in `group_reporting.py` was hardened after audit:
 
@@ -347,27 +348,24 @@ src/poker_intelligence/
   versioning.py               Pipeline/schema/catalog versions and identity
   hashing.py                  Exact-byte SHA-256 helper
   error_types.py              Controlled ingestion error classifications
-  analytics/                  Descriptive metrics, exports, and figures (local, uncommitted)
-  statistics/                 Dataset assembly, session-cluster bootstrap, player/group uncertainty reporting (Stage 4B.2 local, uncommitted)
+  analytics/                  Descriptive metrics, exports, and figures (committed)
+  statistics/                 Dataset assembly, session-cluster bootstrap, player/group uncertainty reporting (committed)
   ingestion/
     __init__.py               Public ingestion exports
     errors.py                 Typed ingestion exceptions
     excel_reader.py           Path/byte worksheet I/O; formula rejection
     normalizer.py             Wide-to-normalized conversion and validation
     pipeline.py               ingest_cash_game_workbook() parse-only composition
-    orchestration.py          Phase 3C ingest/reprocess/recover/latest-snapshot (local, uncommitted)
+    orchestration.py          Phase 3C ingest/reprocess/recover/latest-snapshot (committed)
   storage/
     __init__.py               Public storage exports
     paths.py                  Storage path conventions and directory creation
     parquet_store.py          Immutable Parquet snapshot read/write
     duckdb_catalog.py         Catalog migrations, lifecycle, and lookups
     snapshot_verification.py  Snapshot uniqueness and count verification
-    ingestion_lock.py         Phase 3C global POSIX flock (local, uncommitted)
+    ingestion_lock.py         Phase 3C global POSIX flock (committed)
 tests/
-  ...                         model/ingestion/storage tests (synthetic only)
-  test_ingestion_lock.py      Phase 3C lock tests (local, uncommitted)
-  test_ingestion_orchestration.py  Phase 3C orchestration tests (local, uncommitted)
-  test_stale_run_recovery.py  Phase 3C recovery tests (local, uncommitted)
+  ...                         model/ingestion/storage/analytics/statistics tests (synthetic only)
 ```
 
 ### Canonical model
@@ -409,10 +407,8 @@ Do not describe any of the following as complete:
 - Automatic orphan-snapshot reconciliation/deletion or a mutable global "current snapshot" pointer.
 - Bankroll analytics beyond the implemented descriptive player/session metrics.
 - Risk modeling beyond the implemented bootstrap uncertainty intervals.
-  Statistical inference itself is implemented: player-level reporting
-  (Stage 4B.1) is committed, and session-group bootstrap/reporting
-  (Stages 4B.2a/4B.2b) is implemented locally but not committed.
-- Machine learning or predictive modeling.
+  Statistical inference is implemented: player-level reporting (Stage 4B.1) and
+  session-group bootstrap/reporting (Stages 4B.2a/4B.2b) are committed.
 - Dashboards, notebooks, or public reports; private static descriptive figures
   and reports are implemented locally.
 - Web APIs/services, dashboards, or a real CLI beyond the placeholder `main()`.
@@ -442,16 +438,15 @@ Results:
 | Ruff lint | All checks passed |
 | Ruff format | All files formatted |
 | Mypy | Success: no issues found in 50 source files |
-| Pytest | 467 passed |
+| Pytest | 469 passed |
 | git diff --check | No output (pass) |
 
-Stages through 4B.1 are committed at HEAD `6b40d1c`. Stage 4B.2a, Stage 4B.2b,
-the validation-hardening patch, and these documentation updates are
-implemented locally, verified by these checks, but not committed.
+All committed stages pass the quality gate. The only uncommitted changes are
+the five documentation corrections tracked in the state table above.
 
-## 7. Synthetic sample generation (this task)
+## 7. Synthetic sample generation (committed)
 
-Completed locally and uncommitted. Delivers public-facing synthetic sample data
+Committed at HEAD `ed17de1`. Delivers portfolio-ready synthetic sample data
 and descriptive figures without accessing any real player data:
 
 - `data/sample/synthetic_cash_game_data.xlsx` — synthetic wide-format workbook
@@ -477,10 +472,7 @@ XLSX bytes may differ due to openpyxl metadata timestamps).
 
 ## 8. Next intended phase
 
-Stage 4B.2 (session-group bootstrap, reporting, and validation hardening) is
-implemented locally and uncommitted; review and commit are the immediate next
-steps. Machine learning, dashboards, APIs, and later phases are **not
-implemented**, and no later phase has been started.
+The completed statistical inference stages do not represent completion of the broader analytical roadmap. Hierarchical statistical modelling (Stage 4C), machine learning, forecasting, dashboards, and APIs remain planned and have not been implemented.
 
 ## 9. Documentation and agent context
 
@@ -492,7 +484,7 @@ Commit `3a7d396` added the shared agent and project documentation:
 - `DECISIONS.md` — accepted architectural decisions and evidence.
 - `docs/PORTFOLIO_PLAN.md` — GitHub, Medium, and LinkedIn publication plan.
 - `docs/ANALYTICS.md` — descriptive analytics API, outputs, and limitations
-  (local, uncommitted).
+  (committed).
 - `.github/agents/poker-architect.agent.md` — read-only Copilot architecture
   agent.
 - `.github/prompts/*.prompt.md` — reusable planning, review, and status-update

@@ -15,11 +15,13 @@ Platform. It is a planning document, not a statement of completed work.
 
 ## Phase plan provenance
 
-Phases 1, 2, and 3A are evidenced by committed Git history (see
-`PROJECT_STATUS.md`). Phase 3B is committed. Phase 3C is implemented locally (uncommitted); Phase 4 planning is next after review/commit. The phase sequence through Phase
-10 below is the project's working long-term plan; detailed scope for Phases 4–10
-has not been committed to the repository and must be confirmed in a written plan
-before implementation. Nothing is complete unless it is marked **Complete**.
+Phases 1, 2, 3A, 3B, and 3C are evidenced by committed Git history (see
+`PROJECT_STATUS.md`). Descriptive analytics and statistical inference Stages
+4A.1, 4A.2, 4B.1, 4B.2a, and 4B.2b are also committed. The phase sequence through
+Phase 10 below is the project's working long-term plan; detailed scope for
+Phases 4–10 has not been committed to the repository and must be confirmed in a
+written plan before implementation. Nothing is complete unless it is marked
+**Complete**.
 
 ## Completed work
 
@@ -63,13 +65,9 @@ Commit `857a9cd` (`Add DuckDB and Parquet storage foundation`).
 rows from a pipeline, compute source fingerprints or run counts, select a current
 snapshot, or add analytics, machine learning, APIs, or dashboards.
 
-## Locally implemented work (uncommitted)
-
 ### Phase 3B — Metadata, identity, and catalog integrity — Complete
 
-**Status:** committed (`2612480`).
-
-Delivered:
+Commit `2612480` (`Complete Phase 3B catalog integrity and versioning`).
 
 - Independent version identities (pipeline name/version, canonical schema version, catalog schema version) and frozen idempotency identity from exact source bytes.
 - Exact-byte workbook parsing (`read_worksheet_bytes`) and SHA-256 identity support.
@@ -78,13 +76,11 @@ Delivered:
 - Catalog lifecycle primitives (started/succeeded/failed, controlled error types, candidate lookups, safe dataset-path resolution) and snapshot verification (schema/records/uniqueness/counts).
 - Synthetic tests for migrations, lifecycle, identity/hashing/byte parsing, duplicate rejection, and verification.
 
-**Boundary:** Phase 3B did not provide end-to-end orchestration, locking, or public ingest/reprocess/recovery/latest-snapshot APIs.
+**Boundary:** Phase 3B delivered metadata/lifecycle primitives but not end-to-end orchestration, locking, or public ingest/reprocess/recovery/latest-snapshot APIs.
 
-### Phase 3C — Ingestion orchestration and run lifecycle — Implemented locally
+### Phase 3C — Ingestion orchestration and run lifecycle — Complete
 
-**Status:** implemented and tested in the working tree; not yet committed.
-
-Delivered:
+Commit `312d181` (`Add ingestion orchestration and run lifecycle`).
 
 - Global advisory POSIX `fcntl` ingestion lock with bounded configurable timeout (default 60s), monotonic deadline, ~50ms polling, no lock-file unlink; lock held across the ingestion lifecycle.
 - Public `ingest_workbook()` and `reprocess_workbook()` entry points.
@@ -95,6 +91,30 @@ Delivered:
 - Synthetic end-to-end/concurrency/recovery/selection tests.
 
 **Boundary:** No analytics/statistics/ML, no APIs/dashboards/UI, no public dataset/publication, no automatic stale-run recovery, no orphan reconciliation.
+
+### Descriptive analytics — Complete
+
+Commit `5e52611` (`Add descriptive analytics and visualizations`); readability improved at `d81d513`.
+
+- Session-level and player-level descriptive metrics from validated canonical records.
+- Profit/loss aggregation, participation counts, win rates, and player comparisons.
+- CSV exports, safe JSON metadata, consolidated Markdown report.
+- Five static PNG figures: monthly activity, monthly outcomes, player total results, player average vs attendance, player win rate vs attendance.
+- Private output-directory safeguards: real-data reports and figures are written only under the configured private data directory, outside the Git repository.
+- Synthetic tests covering metric calculations, report serialization, deterministic figure output, private output refusal, and edge cases.
+
+### Statistical inference — Complete
+
+Commit `f609b26` (`Add session-group statistical inference and reporting`), building on `0e6a813` and `6b40d1c`.
+
+- Stage 4A.1: session-cluster dataset assembly.
+- Stage 4A.2: player session-cluster bootstrap.
+- Stage 4B.1: player statistical uncertainty reporting.
+- Stage 4B.2a: session-group bootstrap with three session-level estimands (`mean_session_win_share`, `median_session_median_net_result`, `mean_session_mean_abs_net_result`), equal session weighting, no group mean profit estimand.
+- Stage 4B.2b: session-group reporting with CSV and Markdown outputs, input validation, and assumption locking.
+- Session-cluster percentile bootstrap with insufficient-data handling and privacy-safe error messages.
+
+**Boundary:** No pooled player-session aggregates, no temporal dependence between sessions, no causal or risk-adjusted performance claims, no machine learning, no dashboards, no APIs.
 
 ### Phase 4 — Analytical core — Planned
 
@@ -200,9 +220,9 @@ The intended portfolio outcomes are:
 
 ## Current status summary
 
-- Complete: Phase 1, Phase 2, Phase 3A.
-- Implemented locally, uncommitted: Phase 3B.
-- Next: Phase 3C.
+- Complete: Phase 1, Phase 2, Phase 3A, Phase 3B, Phase 3C, descriptive analytics, statistical inference Stages 4A.1/4A.2/4B.1/4B.2a/4B.2b.
+- Synthetic sample deliverable: committed (deterministic generator, sample workbook, five descriptive figures).
+- Next: Phase 4 planning (analytical core) after review/commit.
 - Planned: Phases 4–10.
 - Not complete: everything under Upcoming work and Longer-term objectives.
 

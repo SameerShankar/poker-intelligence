@@ -4,8 +4,8 @@ Foundation repository for a professional-grade poker analytics and AI engineerin
 
 ## Status
 
-This repository is in the **foundation + ingestion + local storage/orchestration** stage.
-Phases 1-3C are committed. Descriptive analytics Stages 1-3 are implemented and tested locally but **not committed**. Statistical inference, machine learning, APIs, and dashboards are not yet implemented.
+This repository is in the **foundation + ingestion + storage/orchestration + analytics** stage.
+Phases 1-3C, descriptive analytics, and statistical inference are committed. Machine learning, forecasting, APIs, and dashboards are not yet implemented.
 
 ## Principles
 
@@ -117,7 +117,7 @@ from poker_intelligence.ingestion import ingest_cash_game_workbook
 records = ingest_cash_game_workbook("/path/to/local/workbook.xlsx")
 ```
 
-## Orchestrated ingestion (Phase 3C, implemented locally / uncommitted)
+## Orchestrated ingestion (Phase 3C, committed)
 
 Phase 3C adds storage-aware orchestration over the same parsing/normalization rules.
 Use synthetic fixtures for tests/examples; never use the private workbook.
@@ -212,3 +212,33 @@ Semantics:
 
 Tests build synthetic workbooks in temporary directories. No private workbook or
 real data export is required, read, or committed.
+
+## Synthetic sample data
+
+A fully synthetic, fictional cash-game sample is included for demonstration and
+testing. It is generated entirely from fictional data and contains no real player records or results.
+
+- `data/sample/synthetic_cash_game_data.xlsx` — 25 fictional players
+  (`Player 001` … `Player 025`), 26 weekly sessions (`2025-01-08` to
+  `2025-07-02`), fixed random seed `42`.
+- `data/sample/README.md` — documents synthetic nature, structure, blank vs
+  zero semantics, zero-sum accounting, and regeneration instructions.
+- `scripts/generate_synthetic_sample.py` — deterministic generator that writes
+  the workbook, ingests it via `ingest_cash_game_workbook`, runs descriptive
+  analytics, and writes five descriptive PNG figures to `figures/descriptive/`.
+- `figures/descriptive/` — five reproducible PNG figures generated from the
+  synthetic sample.
+
+The workbook and figures are committed via narrow `.gitignore` exceptions. All
+player identifiers, dates, and monetary values are fictional. The workbook and
+figures are reproducible at the logical data level; raw XLSX bytes may differ
+between runs due to openpyxl metadata timestamps.
+
+Regenerate the sample from the repository root:
+
+```bash
+python scripts/generate_synthetic_sample.py
+```
+
+The script never accesses the original private workbook and never writes to any
+actual-data warehouse.

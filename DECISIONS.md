@@ -393,7 +393,7 @@ escape tests in `tests/test_storage_catalog_lifecycle.py`.
 
 ## D-023 — Stale-run recovery transition is deferred to Phase 3C
 
-**Status:** Accepted (Phase 3B scope); public API implemented locally in Phase 3C (uncommitted, see D-024)
+**Status:** Accepted (Phase 3B scope); public API implemented in Phase 3C (committed, see D-024)
 
 **Decision:** Phase 3B keeps read-only stale-`started` candidate retrieval
 (`find_stale_started_runs`) but does not expose a public recovery transition from
@@ -418,7 +418,7 @@ lifecycle tests in `tests/test_storage_catalog_lifecycle.py` and
 
 ## D-024 — Phase 3C orchestration is lock-protected, idempotent, and privacy-safe
 
-**Status:** Implemented locally (uncommitted)
+**Status:** Accepted (committed at `312d181`)
 
 **Decision:** Phase 3C adds end-to-end ingestion orchestration without changing
 the Phase 2 parse-only contract (`ingest_cash_game_workbook()` remains unchanged).
@@ -459,7 +459,7 @@ format check, mypy, pytest, git diff --check).
 
 ## D-025 — Group estimands are session-level, equal-weighted, and exclude group mean profit
 
-**Status:** Implemented locally (uncommitted, Stage 4B.2a)
+**Status:** Accepted (committed at `f609b26`, Stage 4B.2a)
 
 **Decision:** Group-level analysis reports three session-level estimands
 (`SESSION_GROUP_ESTIMANDS` in `bootstrap.py`), each weighting every observed
@@ -495,7 +495,7 @@ implementation detail.
 
 ## D-026 — Group uncertainty resamples complete sessions, not player-session records
 
-**Status:** Implemented locally (uncommitted, Stages 4B.2a/4B.2b)
+**Status:** Accepted (committed at `f609b26`, Stages 4B.2a/4B.2b)
 
 **Decision:** Group uncertainty uses the session-cluster percentile bootstrap
 (`bootstrap_session_group_estimates`): each replicate resamples complete
