@@ -19,8 +19,9 @@ The repository currently contains:
   catalog;
 - automated tests, linting, formatting, type checking, and CI.
 
-It does **not** yet contain Phase 3B orchestration, analytics, statistics,
-machine learning, dashboards, APIs, or a public dataset. See `PROJECT_STATUS.md`
+It contains Phases 1 through 3C, descriptive analytics, and statistical
+inference. Machine learning, dashboards, APIs, and a public dataset remain
+planned. See `PROJECT_STATUS.md`
 for the authoritative current state and `ROADMAP.md` for intended phases.
 
 ## 2. Source-of-truth order

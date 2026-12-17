@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "Poker analytics and intelligence platform (private-data-safe foundation)."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "Proprietary" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Sameer Shankar", email = "98920183+SameerShankar@users.noreply.github.com" }
 ]

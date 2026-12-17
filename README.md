@@ -219,7 +219,7 @@ A fully synthetic, fictional cash-game sample is included for demonstration and
 testing. It is generated entirely from fictional data and contains no real player records or results.
 
 - `data/sample/synthetic_cash_game_data.xlsx` — 25 fictional players
-  (`Player 001` … `Player 025`), 26 weekly sessions (`2025-01-08` to
+  (`Player 000` … `Player 024`), 26 weekly sessions (`2025-01-08` to
   `2025-07-02`), fixed random seed `42`.
 - `data/sample/README.md` — documents synthetic nature, structure, blank vs
   zero semantics, zero-sum accounting, and regeneration instructions.

@@ -9,7 +9,7 @@ pipeline. It is safe to publish and contains no real player data.
 - This workbook is **entirely synthetic** and programmatically generated.
 - No real player names, session dates, attendance patterns, or monetary values
   are used or referenced.
-- All player identifiers are fictional (``Player 001`` ... ``Player 025``).
+- All player identifiers are fictional (``Player 000`` ... ``Player 024``).
 - All dates and results are generated with a fixed random seed (``42``).
 
 ## Workbook structure
